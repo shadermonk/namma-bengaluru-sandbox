@@ -1,8 +1,10 @@
-// Names and facts for the hover cards and the area callout. Reads the same downloads as build_map.mjs, plus Wikidata descriptions (CC0). Output: public/map/places.json, decimetres.
+// Names and facts for the hover cards and the area callout. Reads the same downloads as build_map.mjs, plus Wikidata descriptions (CC0). Output: public/map/places.json (grounds and neighbourhoods) and the `f` part of each tile in public/map/t, decimetres.
 import fs from 'fs';
 const rd = f => JSON.parse(fs.readFileSync(f)), LON0 = 77.6025, LAT0 = 12.9765, KX = 111320 * Math.cos(LAT0 * Math.PI / 180), KY = 110650;
 const P = (lon, lat) => [Math.round((lon - LON0) * KX * 10), Math.round(-(lat - LAT0) * KY * 10)];
-const places = rd('data/raw/core_places.json').elements, raw = rd('data/raw/core_buildings.json').elements, land = rd('data/raw/core_land.json').elements, core = rd('public/map/core.json');
+const cells = (k, extra = []) => { const m = new Map(); for (const f of ['core_' + k, ...extra, ...fs.readdirSync('data/raw').filter(f => new RegExp('^' + k + '_\\d\\d\\.json$').test(f)).map(f => f.slice(0, -5))]) for (const e of rd(`data/raw/${f}.json`).elements) if (!m.has(e.type + e.id)) m.set(e.type + e.id, e); return [...m.values()]; };
+const places = cells('places', ['places']), raw = cells('buildings'), land = cells('land'), base = rd('public/map/base.json'), tiles = base.tiles.map(([i, j]) => { const f = `public/map/t/${i}_${j}.json`; return { f, x: base.bounds[0] + i * base.size, z: base.bounds[1] + j * base.size, d: rd(f) }; });
+const abs = (f, t) => { let x = t.x, z = t.z; return f.map((v, i) => i % 2 ? z += v : x += v); }, core = { areas: base.areas, buildings: tiles.flatMap(t => t.d.b.map(b => [b[0], b[1], b[2], b[3], b[4], b[5], abs(b[6], t)])) };
 const inR = (r, x, z) => { let c = false; for (let i = 0, j = r.length - 2; i < r.length; j = i, i += 2) if ((r[i + 1] > z) !== (r[j + 1] > z) && x < (r[j] - r[i]) * (z - r[i + 1]) / (r[j + 1] - r[i + 1]) + r[i]) c = !c; return c; };
 const area = r => { let a = 0; for (let i = 0, j = r.length - 2; i < r.length; j = i, i += 2) a += r[j] * r[i + 1] - r[i] * r[j + 1]; return Math.abs(a / 200); };
 // ---- Wikidata: one-line description and founding year
@@ -26,5 +28,5 @@ for (const e of places) { const t = e.tags; if (e.type !== 'way' || !e.geometry 
 spots.sort((a, b) => a[3] - b[3]); for (const s of spots) { delete s[4].u; delete s[4].f; }
 // ---- neighbourhoods, for "where am I"
 const WT = { suburb: 0, quarter: 1, neighbourhood: 2 }, hoods = places.filter(e => e.type === 'node' && WT[e.tags.place] !== undefined).map(e => [e.tags['name:en'] || e.tags.name, ...P(e.lon, e.lat), WT[e.tags.place], e.tags['name:kn'] || 0]);
-fs.writeFileSync('public/map/places.json', JSON.stringify({ v: 1, b: B, spots, hoods }));
+fs.writeFileSync('public/map/places.json', JSON.stringify({ v: 2, spots, hoods })); for (const t of tiles) { const f = {}; for (const b of t.d.b) if (B[b[0]]) f[b[0]] = B[b[0]]; t.d.f = f; fs.writeFileSync(t.f, JSON.stringify(t.d)); }
 console.log({ buildings: Object.keys(B).length, described: Object.values(B).filter(f => f.d).length, years: Object.values(B).filter(f => f.y).length, kannada: Object.values(B).filter(f => f.kn).length, inside: named, spots: spots.length, hoods: hoods.length, KB: fs.statSync('public/map/places.json').size / 1024 | 0 }); const nm = n => core.buildings.find(b => b[5] === n); for (const n of ['Vidhana Soudha', 'Karnataka High Court', 'State Central Library', 'Garuda Mall']) console.log(n, B[nm(n)?.[0]]); console.log(spots.filter(s => s[4].d).map(s => s.slice(0, 2).concat(s[4].d, s[4].y).join(' | ')).join('\n'));

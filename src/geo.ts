@@ -2,7 +2,14 @@ import * as THREE from 'three';
 export type P2 = [number, number];
 /** [id, kind, height dm, min dm, heritage, name, outer dm, holes dm] */
 export type RawB = [string, number, number, number, number, string | 0, number[], number[][]];
-export interface Core { origin: number[]; bounds: number[]; buildings: RawB[]; areas: [string, number[], number[][], string | 0][]; roads: [number, number, number, number, number, number, string | 0, number[]][]; trees: number[]; metro: number[][]; stations: [number, number, string, number][] }
+/** The part of the map that is always loaded: ground, parks, metro and the list of tiles. Decimetres, x = east, z = south. */
+export interface Base { v: number; origin: number[]; bounds: number[]; /** tile size */ size: number; /** column, row, buildings, bytes */ tiles: [number, number, number, number][]; areas: [string, number[], number[][], string | 0][]; metro: RawLine[]; stations: RawStation[]; exits: number[]; buildings: number }
+/** Pieces of track in running order: 1 raised, 0 underground, 2 at ground level. */
+export interface RawLine { name: string; col: string; parts: [number, number[]][] }
+/** x, z, name, Kannada name, raised?, lines that stop here */
+export type RawStation = [number, number, string, string | 0, number, number[]];
+/** One square kilometre. Positions are relative to the tile corner, then each to the point before. */
+export interface RawTile { b: [string, number, number, number, number, string | 0, number[], number[][]?][]; r: [number, number, number, number, number[]][]; t: number[]; f?: Record<string, unknown> }
 
 export const pts = (f: number[]): P2[] => { const o: P2[] = []; for (let i = 0; i < f.length; i += 2) o.push([f[i] / 10, f[i + 1] / 10]); return o; };
 export const area = (r: P2[]) => { let a = 0; for (let i = 0, j = r.length - 1; i < r.length; j = i++) a += r[j][0] * r[i][1] - r[i][0] * r[j][1]; return a / 2; };

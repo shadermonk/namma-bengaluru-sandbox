@@ -12,23 +12,43 @@ export interface Placed { k: string; x: number; z: number; r: number; n: number;
 export const about = (p: Pick<Placed, 'k' | 'name' | 'parts'>) => p.parts ? { name: p.name || 'Your building', ...totals(p.parts) } : { ...PIECES[p.k], top: 0, area: 0 };
 /** Ground outlines of a placed thing; `low` blocks stand on the ground, the others pass overhead. */
 export const outlines = (p: Pick<Placed, 'k' | 'x' | 'z' | 'r' | 'parts'>): { ring: P2[]; low: boolean; flat: boolean }[] => { if (!p.parts) return [{ ring: footprint(p.k, p.x, p.z, p.r), low: true, flat: false }]; const { y } = settle(p.parts); return p.parts.map((q, i) => ({ ring: ringOf(q, p.x, p.z, p.r), low: y[i] < OVER, flat: PARTS[q.k].flat })); };
-/** A building being worked on; kept with the save so a reload does not lose it. */
+/** A building being worked on in the studio. */
 export interface Draft { n?: number; x: number; z: number; r: number; name: string; parts: Part[] }
-const KEY = 'namma-sandbox-v1', SHELF = 'namma-cities-v1', LIM = 2e4;
-/** Another city of the player's, put away while they work on the current one. */
-export interface Stored { id: string; at: number; data: ReturnType<Game['data']> }
+const LIM = 2e4;
+const OLD = 'namma-sandbox-v1';
+/** A city that an earlier version of the game stored in this browser. Read, never written. */
+export const oldSave = (): unknown => { try { return JSON.parse(localStorage.getItem(OLD) || 'null'); } catch { return null; } };
+export const forgetOld = () => { try { localStorage.removeItem(OLD); } catch { /* storage blocked */ } };
+const FIRST = 'osm-2026-12-22', MAP = 'osm-2026-12-22-wide';
+/** Rewrite a city made on the first, smaller map so its street changes land on the same streets of this one. */
+export function translate(d: any, net: RawNet): any {
+  if (!d || typeof d !== 'object' || !Array.isArray(d.steps) || !net.old || d.map && d.map !== FIRST) return d; const { n, e: E } = net.old, T = new Map(E.map(q => [q[0], Array.from({ length: (q.length - 1) / 3 }, (_, i) => q.slice(1 + i * 3, 4 + i * 3))])), n0 = net.edges.length;
+  const one = (o: any): any[] => { if (!o || typeof o !== 'object') return [o]; if (o.t === 'multi' && Array.isArray(o.ops)) return [{ ...o, ops: o.ops.flatMap(one) }];
+    if (o.t === 'turns' && Array.isArray(o.ban)) { const arc = (a: number) => { const q = a >> 1; if (q >= n) return (q - n + n0) * 2 + (a & 1); const l = T.get(q); if (!l) return -1; let b = l[0], bd = 1e12; for (const c of l) { const p = net.edges[c[0]][9]; for (const k of [0, p.length - 2]) { const z = Math.hypot(p[k] / 10 - o.x, p[k + 1] / 10 - o.z); if (z < bd) { bd = z; b = c; } } } return b[0] * 2 + (b[2] < 0 ? 1 - (a & 1) : a & 1); }; return [{ ...o, ban: o.ban.map((b: any) => [arc(b?.[0]), arc(b?.[1])]).filter((b: number[]) => b[0] >= 0 && b[1] >= 0) }]; }
+    if (!['dir', 'close', 'walk', 'rip', 'lanes'].includes(o.t) || !Number.isFinite(o.e)) return [o]; if (o.e >= n) return [{ ...o, e: o.e - n + n0 }]; const l = (T.get(o.e) || []).filter(c => !Array.isArray(o.r) || c[1] >= o.r[0] && c[1] <= o.r[1] || T.get(o.e)!.length === 1);
+    return l.map(c => { const { r, ...q } = o; if (Array.isArray(r) && T.get(o.e)!.length === 1) { const L = net.edges[c[0]][5]; q.r = c[2] > 0 ? r : [L - r[1], L - r[0]]; } return { ...q, e: c[0], ...(o.t === 'dir' ? { d: o.d * c[2] || 0 } : {}) }; }); };
+  return { ...d, map: MAP, steps: d.steps.map((s: any) => { const l = one(s?.op); return { ...s, op: l.length === 1 ? l[0] : { t: 'multi', ops: l } }; }) };
+}
 export class Game {
-  steps: Step[] = []; redoS: Step[] = []; draft: Draft | null = null; name = 'My Bengaluru'; from: From | null = null;
-  /** Set while looking at someone else's city: nothing is saved and nothing can be changed. */
+  steps: Step[] = []; redoS: Step[] = []; name = 'My Bengaluru'; from: From | null = null;
+  /** Set while looking at someone else's city: nothing can be changed. */
   visit: { title: string; by: string; n: number } | null = null;
-  do(op: Op, label: string) { this.steps.push({ op, label }); this.redoS = []; this.save(); }
-  undo() { const s = this.steps.pop(); if (s) { this.redoS.push(s); this.save(); } return s; }
-  redo() { const s = this.redoS[this.redoS.length - 1]; if (s) { this.redoS.pop(); this.steps.push(s); this.save(); return s; } }
+  /** The player's own city, held in memory while they visit another. */
+  private own: { steps: Step[]; redoS: Step[]; name: string; from: From | null; kept: string } | null = null;
+  /** The changes as they were when last published. Cities are kept only by publishing; nothing is stored in the browser. */
+  private kept = '[]';
+  mark() { return JSON.stringify(this.steps); }
+  published(mark: string) { forgetOld(); if (this.own) this.own.kept = mark; else this.kept = mark; }
+  /** True when closing the page would lose changes. */
+  get unpublished() { const o = this.own; return o ? JSON.stringify(o.steps) !== o.kept : this.mark() !== this.kept; }
+  do(op: Op, label: string) { this.steps.push({ op, label }); this.redoS = []; }
+  undo() { const s = this.steps.pop(); if (s) this.redoS.push(s); return s; }
+  redo() { const s = this.redoS.pop(); if (s) this.steps.push(s); return s; }
   /** Current state derived from the list of changes. */
-  derive(net: RawNet, byId: Map<string, Bld>) {
-    const gone = new Set<string>(), roads: Road[] = [], edgeOps: EdgeOp[] = [], turns: TurnOp[] = [], placed: Placed[] = [], zones: Record<number, [number, number]> = {};
+  derive(net: RawNet, byId: { get(id: string): Bld | undefined }) {
+    const missing: string[] = [], gone = new Set<string>(), roads: Road[] = [], edgeOps: EdgeOp[] = [], turns: TurnOp[] = [], placed: Placed[] = [], zones: Record<number, [number, number]> = {};
     const near = (x: number, z: number) => { let b = 0, d = 1e18; net.zones.forEach((q, i) => { const e = (q[0] / 10 - x) ** 2 + (q[1] / 10 - z) ** 2; if (e < d) { d = e; b = i; } }); return b; }, bump = (x: number, z: number, h: number, j: number) => { if (!h && !j) return; const i = near(x, z), q = zones[i] ||= [0, 0]; q[0] += h; q[1] += j; };
-    const rm = (id: string) => { const b = byId.get(id); if (!b || gone.has(id)) return; gone.add(id); const v = b.area * b.h / 1000, q = net.zones[near(b.c[0], b.c[1])], s = q[2] / (q[2] + q[3] || 1); bump(b.c[0], b.c[1], -v * s, -v * (1 - s)); };
+    const rm = (id: string) => { const b = byId.get(id); if (!b) { missing.push(id); return; } if (gone.has(id)) return; gone.add(id); const v = b.area * b.h / 1000, q = net.zones[near(b.c[0], b.c[1])], s = q[2] / (q[2] + q[3] || 1); bump(b.c[0], b.c[1], -v * s, -v * (1 - s)); };
     for (const op of this.steps.flatMap(s => s.op.t === 'multi' ? s.op.ops : [s.op])) switch (op.t) {
       case 'rm': rm(op.id); break;
       case 'dir': case 'close': case 'walk': case 'rip': case 'lanes': edgeOps.push(op); break;
@@ -42,27 +62,23 @@ export class Game {
       case 'rmp': { const q = placed[op.n]; if (q && !q.dead) { q.dead = true; const p = about(q); bump(q.x, q.z, -p.home, -p.job); } }
     }
     for (const [i, q] of Object.entries(zones)) if (Math.abs(q[0]) + Math.abs(q[1]) < .05) delete zones[+i];
-    return { gone, roads, edgeOps, turns, placed, zones };
+    return { gone, roads, edgeOps, turns, placed, zones, /** removed buildings whose part of the map has not loaded yet */ missing };
   }
-  data() { return { v: 1, map: 'osm-2026-12-22', steps: this.steps, draft: this.draft, name: this.name, from: this.from }; }
+  data() { return { v: 1, map: MAP, steps: this.steps, name: this.name, from: this.from }; }
   /** Back to today's city. */
-  fresh() { this.steps = []; this.redoS = []; this.draft = null; this.name = 'My Bengaluru'; this.from = null; }
-  // ---- several cities
-  others(): Stored[] { try { const l = JSON.parse(localStorage.getItem(SHELF) || '[]'); return Array.isArray(l) ? l.filter(c => c && typeof c.id === 'string' && c.data && Array.isArray(c.data.steps)) : []; } catch { return []; } }
-  private shelve(l: Stored[]) { try { localStorage.setItem(SHELF, JSON.stringify(l)); return true; } catch { return false; } }
-  /** Put the saved city away so another can take its place. False means there was no room, and nothing changed. */
-  private stash(drop = '') { let d: any = null; try { d = JSON.parse(localStorage.getItem(KEY) || 'null'); } catch { return false; } const l = this.others().filter(c => c.id !== drop); if (d && Array.isArray(d.steps) && (d.steps.length || d.draft)) l.unshift({ id: Date.now().toString(36) + Math.random().toString(36).slice(2, 6), at: Date.now(), data: d }); return this.shelve(l); }
-  /** Start a new city, or continue from the visited one. The current city is kept. */
-  begin(remix: boolean) { const v = this.visit, was = localStorage.getItem(SHELF); if (!v) this.save(); if (!this.stash()) return false; if (remix && v) { this.from = v.n ? { ...v } : this.from; this.name = `${v.title} remix`.slice(0, 60); this.draft = null; this.redoS = []; } else this.fresh(); this.visit = null; if (this.save()) return true; if (was === null) localStorage.removeItem(SHELF); else this.shelve(JSON.parse(was)); return false; }
-  swap(id: string) { const c = this.others().find(c => c.id === id); if (!c) return false; if (!this.visit) this.save(); const was = localStorage.getItem(SHELF)!; if (!this.stash(id)) return false; this.visit = null; if (this.load(c.data) && this.save()) return true; this.shelve(JSON.parse(was)); this.restore(); return false; }
-  forget(id: string) { return this.shelve(this.others().filter(c => c.id !== id)); }
-  save() { if (this.visit) return true; try { localStorage.setItem(KEY, JSON.stringify(this.data())); return true; } catch { return false; } }
-  load(d: any) { if (!d || d.v !== 1 || !Array.isArray(d.steps)) return false;
+  fresh() { this.steps = []; this.redoS = []; this.name = 'My Bengaluru'; this.from = null; this.kept = '[]'; }
+  /** Look at someone else's city; the player's own waits in memory. */
+  see(v: NonNullable<Game['visit']>, d: any) { const { steps, redoS, name, from, kept } = this; if (!this.load(d)) return false; this.own ||= { steps, redoS, name, from, kept }; this.visit = v; this.kept = this.mark(); return true; }
+  leave() { const o = this.own; this.visit = this.own = null; if (o) Object.assign(this, o); else this.fresh(); }
+  /** Carry on from the visited city. It takes the place of the player's own. */
+  remix() { const v = this.visit; if (!v) return; if (v.n) this.from = { ...v }; this.name = `${v.title} remix`.slice(0, 60); this.visit = this.own = null; }
+  /** Set once the map has loaded, so cities from the first map can be translated. */
+  static net: RawNet | null = null;
+  load(d: any) { if (Game.net) d = translate(d, Game.net); if (!d || d.v !== 1 || !Array.isArray(d.steps)) return false;
     if (d.steps.length > 5000) return false; const num = Number.isFinite, at = (v: any) => num(v) && Math.abs(v) < LIM, line = (p: any) => Array.isArray(p) && p.length > 1 && p.length < 400 && p.every((q: any) => at(q?.[0]) && at(q?.[1])), rng = (r: any) => r === undefined || Array.isArray(r) && num(r[0]) && num(r[1]), ids = (r: any) => Array.isArray(r) && r.every((x: any) => typeof x === 'string');
     const ok = (o: any): boolean => { switch (o?.t) { case 'rm': return typeof o.id === 'string'; case 'dir': return num(o.e) && [-1, 0, 1].includes(o.d) && rng(o.r); case 'close': case 'walk': case 'rip': return num(o.e) && rng(o.r); case 'lanes': return num(o.e) && o.l >= 1 && o.l <= 8 && rng(o.r); case 'turns': return at(o.x) && at(o.z) && Array.isArray(o.ban) && o.ban.every((b: any) => num(b?.[0]) && num(b?.[1])); case 'road': return line(o.p) && ids(o.rm); case 'road2': return Object.hasOwn(ROADS, o.kind) && line(o.p) && ids(o.rm); case 'bend': return num(o.n) && line(o.p) && ids(o.rm); case 'place': return Object.hasOwn(PIECES, o.k) && at(o.x) && at(o.z) && num(o.r); case 'design': case 'redesign': { const c = clean(o.parts); if (!c || typeof o.name !== 'string' || o.name.length > 60 || !(o.t === 'design' ? at(o.x) && at(o.z) && num(o.r) : num(o.n))) return false; o.parts = c; return true; } case 'rmp': return num(o.n); case 'multi': return Array.isArray(o.ops) && o.ops.every((q: any) => q?.t !== 'multi' && ok(q)); default: return false; } };
-    if (!d.steps.every((s: any) => s && typeof s.label === 'string' && ok(s.op))) return false; this.steps = d.steps.map((s: any) => ({ op: s.op, label: s.label })); /* older saves also held prices */ this.redoS = []; const q = d.draft, c = q && clean(q.parts); this.draft = c && num(q.x) && num(q.z) && num(q.r) ? { n: num(q.n) ? q.n : undefined, x: q.x, z: q.z, r: q.r, name: String(q.name || '').slice(0, 60), parts: c } : null; this.name = typeof d.name === 'string' && d.name.trim() ? d.name.slice(0, 60) : 'My Bengaluru'; const f = d.from; this.from = f && Number.isInteger(f.n) && f.n > 0 && typeof f.title === 'string' && typeof f.by === 'string' ? { n: f.n, title: f.title.slice(0, 80), by: f.by.slice(0, 40) } : null; return true; }
-  restore() { try { const s = localStorage.getItem(KEY); return s ? this.load(JSON.parse(s)) : false; } catch { return false; } }
-  code() { return pack({ ...this.data(), draft: null }); }
+    if (!d.steps.every((s: any) => s && typeof s.label === 'string' && ok(s.op))) return false; this.steps = d.steps.map((s: any) => ({ op: s.op, label: s.label })); /* older saves also held prices */ this.redoS = []; this.name = typeof d.name === 'string' && d.name.trim() ? d.name.slice(0, 60) : 'My Bengaluru'; const f = d.from; this.from = f && Number.isInteger(f.n) && f.n > 0 && typeof f.title === 'string' && typeof f.by === 'string' ? { n: f.n, title: f.title.slice(0, 80), by: f.by.slice(0, 40) } : null; return true; }
+  code() { return pack(this.data()); }
   async fromCode(c: string) { return this.load(await unpack(c)); }
 }
 export const footprint = (k: string, x: number, z: number, r: number): P2[] => { const p = PIECES[k], c = Math.cos(r), s = Math.sin(r); return ([[-1, -1], [1, -1], [1, 1], [-1, 1]] as P2[]).map(([u, v]) => [x + u * p.w / 2 * c - v * p.d / 2 * s, z + u * p.w / 2 * s + v * p.d / 2 * c]); };

@@ -27,7 +27,7 @@ export class Edits {
   }
   inside(p: P2) { const b = this.w.b; return p[0] > b[0] && p[0] < b[2] && p[1] > b[1] && p[1] < b[3]; }
   apply() {
-    const s = this.state = this.g.derive(this.w.net, this.w.byId), W = this.w, T = this.T = buildTopo(this.N, s.roads, s.edgeOps, s.turns); for (const b of W.bl) W.setGone(b, s.gone.has(b.id)); W.restoreTrees();
+    const s = this.state = this.g.derive(this.w.net, this.w.byId), W = this.w, T = this.T = buildTopo(this.N, s.roads, s.edgeOps, s.turns); W.setGone(s.gone); W.restoreTrees();
     for (const c of [...this.group.children]) { this.group.remove(c); if (!c.userData.shared) (c as THREE.Mesh).geometry?.dispose(); } this.placedMeshes = [];
     const M = new Mesher(), tar = C(TAR), walk = C(WALK), n0 = this.N.n0, own = (e: Edge) => e.parent >= n0, half = (n: number, not: number) => Math.max(0, ...(T.legs.get(n) || []).filter(i => i !== not).map(i => T.E[i].w / 2)); const clear = (l: P2[], r: number) => { const xs = l.map(p => p[0]), zs = l.map(p => p[1]); W.clearTrees((x, z) => l.some((p, j) => j > 0 && segDist(x, z, l[j - 1], p) < r), [Math.min(...xs) - r, Math.min(...zs) - r, Math.max(...xs) + r, Math.max(...zs) + r]); };
     // removed streets become open ground, trimmed so the junctions they met stay whole
@@ -46,8 +46,14 @@ export class Edits {
     for (const p of s.placed) { if (p.dead || p.n === this.hide) continue; let g: THREE.BufferGeometry; if (p.parts) g = designMesh(p.parts).geo(); else { g = this.geoPiece.get(p.k)!; if (!g) this.geoPiece.set(p.k, g = pieceMesh(p.k).geo()); } const m = new THREE.Mesh(g, W.facade); m.position.set(p.x, 0, p.z); m.rotation.y = -p.r; m.castShadow = m.receiveShadow = true; m.userData = { shared: !p.parts, n: p.n, k: p.k }; this.group.add(m); this.placedMeshes.push(m); if (p.k !== 'tree') this.trees(p); }
     if (this.draft) this.trees(this.draft);
     const paths: (Path | null)[] = []; for (const i of T.act) { const e = T.E[i]; if (e.surf.length) paths[i] = Vehicles.path(e.line, e.w, e.lanes, e.ow !== 0, own(e) ? e.y : undefined, e.hide); }
-    this.J = [...T.legs].filter(([, l]) => l.some(i => T.E[i].surf.length && T.E[i].cls <= 6)).map(([n]) => ({ n, p: T.pos(n) })).filter(j => this.inside(j.p)); this.dots.count = Math.min(6000, this.J.length); const q = new THREE.Matrix4(); this.J.slice(0, 6000).forEach((j, i) => this.dots.setMatrixAt(i, q.makeTranslation(j.p[0], .7, j.p[1]))); this.dots.instanceMatrix.needsUpdate = true;
-    this.f.update(T.mods, s.zones); this.cars.setPaths(paths); this.buildOverlay(); this.buildArrows();
+    this.J = [...T.legs].filter(([, l]) => l.some(i => T.E[i].surf.length && T.E[i].cls <= 6)).map(([n]) => ({ n, p: T.pos(n) })).filter(j => this.inside(j.p)); 
+    this.f.update(T.mods, s.zones); this.cars.setPaths(paths); this.buildOverlay(); this.focus(this.eye[0], this.eye[1], this.eye[2], true);
+  }
+  private eye: [number, number, number] = [0, 0, 1500];
+  /** Keep vehicles, junction dots and one-way arrows to the part of the city being looked at. */
+  focus(x: number, z: number, r: number, force = false) {
+    const [a, b, c] = this.eye; if (!force && Math.hypot(x - a, z - b) < c * .25 && r < c * 1.3 && r > c * .5) return; this.eye = [x, z, r]; this.cars.focus(x, z, r);
+    const R = Math.min(2600, r), q = new THREE.Matrix4(), near = this.J.filter(j => Math.abs(j.p[0] - x) < R && Math.abs(j.p[1] - z) < R).slice(0, 6000); this.dots.count = near.length; near.forEach((j, i) => this.dots.setMatrixAt(i, q.makeTranslation(j.p[0], .7, j.p[1]))); this.dots.instanceMatrix.needsUpdate = true; this.buildArrows(x, z, R);
   }
   flyover(M: Mesher, e: Edge) {
     const l = e.line, conc = C('#e4e1dc'), y = e.y, hw = e.w / 2; M.ribbon(l, e.w, y, C(TAR), 0, [e.lanes, e.ow ? 1 : 0]); let d = 0, nx = 40;
@@ -63,7 +69,8 @@ export class Edits {
   buildOverlay() {
     if (this.overlay) { this.w.scene.remove(this.overlay); this.overlay.geometry.dispose(); } const M = new Mesher(), n0 = this.N.n0; this.ranges = []; const ch = this.mode === 'change' ? 2 : 1, wd = [4.6, 4.6, 4.4, 3.6, 2.8, 1.9, 1.3], before = this.mode === 'before';
     // "Original" shows the untouched street plan; the other views show the player's
-    const list = before ? this.N.core.filter(i => !(this.w.net.edges[i][7] & 2)).map(i => { const e = this.w.net.edges[i]; return { i, c: e[2], W: widthOf(e[2], e[3]), ow: e[4], surf: [this.N.lines[i]], y: null as null | ((s: number) => number) }; }) : this.T.act.map(i => this.T.E[i]).filter(e => e.surf.length && !e.walk && !e.shut).map(e => ({ i: e.i, c: e.kind ? Math.min(3, e.cls + 1) : e.cls, W: e.w, ow: e.ow, surf: e.surf, y: e.kind === 'fly' ? e.y : null }));
+    const mn = this.w.net.main ?? n0, wake = new Set(this.T.mods.wake), live = (e: number) => e < mn || wake.has(e) || this.f.seen(2 * e) || this.f.seen(2 * e + 1); // small streets with only typical traffic stay uncoloured
+    const list = before ? this.N.core.filter(i => live(i) && !(this.w.net.edges[i][7] & 2)).map(i => { const e = this.w.net.edges[i]; return { i, c: e[2], W: widthOf(e[2], e[3]), ow: e[4], surf: [this.N.lines[i]], y: null as null | ((s: number) => number) }; }) : this.T.act.map(i => this.T.E[i]).filter(e => e.surf.length && !e.walk && !e.shut && (e.parent >= n0 || live(e.parent))).map(e => ({ i: e.i, c: e.kind ? Math.min(3, e.cls + 1) : e.cls, W: e.w, ow: e.ow, surf: e.surf, y: e.kind === 'fly' ? e.y : null }));
     for (const { i, c, W, ow, surf, y } of list) for (let d = 0; d < 2; d++) { const a = M.count, w = this.wide && c < 7 - (ch > 1 ? 0 : 2) ? wd[c] * 2.8 : Math.min(wd[c] * ch, W * (ch > 1 ? .5 : .42)), off = ow ? 0 : (d ? 1 : -1) * (this.wide ? w / 2 : W * .25); for (const s of surf) for (const l of i < n0 || !y ? clipLine(s, this.w.b) : [s]) M.ribbon(l, w, y ? q => y(q) + .15 : i < n0 ? .3 : .31, C('#fff'), off); this.ranges[i * 2 + d] = [a, M.count]; }
     if (!M.count) M.disc(0, 0, .01, -50, C('#fff')); this.overlay = new THREE.Mesh(M.geo(), this.flat); this.overlay.frustumCulled = false; this.overlay.visible = this.show; this.w.scene.add(this.overlay); this.paint();
   }
@@ -75,8 +82,8 @@ export class Edits {
     this.ranges.forEach((r, i) => { const on = arc(i, c); for (let k = r[0]; k < r[1]; k++) { a8[k * 3] = c.r * 255; a8[k * 3 + 1] = c.g * 255; a8[k * 3 + 2] = c.b * 255; (P.array as Float32Array)[k * 3 + 1] = on ? store[k] : -5; } }); A.needsUpdate = P.needsUpdate = true;
     const O = this.outer.geometry.getAttribute('color') as THREE.BufferAttribute, o8 = O.array as Uint8Array, c2 = new THREE.Color(), paper = C('#ffffff'); this.outerR.forEach((r, i) => { const x = f.v[i * 2] > f.v[i * 2 + 1] ? i * 2 : i * 2 + 1; arc(x, c2); c2.lerp(paper, .45); for (let k = r[0]; k < r[1]; k++) { o8[k * 3] = c2.r * 255; o8[k * 3 + 1] = c2.g * 255; o8[k * 3 + 2] = c2.b * 255; } }); O.needsUpdate = true;
   }
-  buildArrows() {
-    if (this.arrows) { this.w.scene.remove(this.arrows); this.arrows.geometry.dispose(); } const M = new Mesher(); for (const i of this.T.act) { const e = this.T.E[i], ch = e.ow !== e.ow0; if (!e.ow || e.cls > 6 || e.walk || e.shut) continue; for (const l of e.surf) { const L = lineLen(l), n = Math.max(1, Math.round(L / 70)), s = ch ? 1.7 : 1; for (let k = 0; k < n; k++) { const [x, z, a0] = this.w.at(l, L * (k + .5) / n); if (!this.inside([x, z])) continue; const a = e.ow < 0 ? a0 + Math.PI : a0, c = Math.cos(a), q = Math.sin(a), y = e.kind === 'fly' ? e.y(L * (k + .5) / n) + .3 : .36, T = (u: number, v: number): P2 => [x + u * s * c - v * s * q, z + u * s * q + v * s * c]; M.poly([T(-3, -.35), T(.6, -.35), T(.6, -1.2), T(3, 0), T(.6, 1.2), T(.6, .35), T(-3, .35)], [], y, C(ch ? '#ffc917' : '#ffffff')); } } }
+  buildArrows(cx: number, cz: number, R: number) {
+    if (this.arrows) { this.w.scene.remove(this.arrows); this.arrows.geometry.dispose(); } const M = new Mesher(); for (const i of this.T.act) { const e = this.T.E[i], ch = e.ow !== e.ow0; if (!e.ow || e.cls > 6 || e.walk || e.shut || Math.abs(e.line[0][0] - cx) > R || Math.abs(e.line[0][1] - cz) > R) continue; for (const l of e.surf) { const L = lineLen(l), n = Math.max(1, Math.round(L / 70)), s = ch ? 1.7 : 1; for (let k = 0; k < n; k++) { const [x, z, a0] = this.w.at(l, L * (k + .5) / n); if (!this.inside([x, z])) continue; const a = e.ow < 0 ? a0 + Math.PI : a0, c = Math.cos(a), q = Math.sin(a), y = e.kind === 'fly' ? e.y(L * (k + .5) / n) + .3 : .36, T = (u: number, v: number): P2 => [x + u * s * c - v * s * q, z + u * s * q + v * s * c]; M.poly([T(-3, -.35), T(.6, -.35), T(.6, -1.2), T(3, 0), T(.6, 1.2), T(.6, .35), T(-3, .35)], [], y, C(ch ? '#ffc917' : '#ffffff')); } } }
     if (!M.count) M.disc(0, 0, .01, -50, C('#fff')); this.arrows = new THREE.Mesh(M.geo(), this.flat); this.w.scene.add(this.arrows);
   }
   /** Hide map trees standing where this thing is. */
@@ -90,7 +97,7 @@ export class Edits {
     const over = (g: P2[]) => S.some(q => inRing(g, q[0], q[1])) || g.some(q => inRing(f, q[0], q[1])); if (this.w.near(x, z, R + 30).some(q => over(q.ring))) return 'Clear the building first'; for (const p of this.state.placed) { if (p.dead || p.n === o.not || Math.hypot(p.x - x, p.z - z) > R + 300) continue; if (outlines(p).some(g => over(g.ring))) return 'Something is already here'; }
     const hits = (l: P2[], w: number) => S.some(q => l.some((a, j) => j > 0 && segDist(q[0], q[1], l[j - 1], a) < w)); if (o.road !== false) for (const i of this.roadAt(x, z, R + 12)) { const e = this.T.E[i]; if (e.surf.some(l => hits(l, e.w / 2 + 1))) return 'Too close to a road'; } if (o.road !== false && o.path !== false && this.T.paths.some(q => hits(q.line, 1.8))) return 'A footpath runs here'; return null;
   }
-  roadAt(x: number, z: number, m: number) { const o: [number, number][] = []; for (const i of this.T.act) { const e = this.T.E[i]; let d = 1e9; for (const l of e.surf) for (let j = 1; j < l.length; j++) d = Math.min(d, segDist(x, z, l[j - 1], l[j])); d -= e.w / 2; if (d < m) o.push([d, i]); } return o.sort((a, b) => a[0] - b[0]).map(q => q[1]); }
+  roadAt(x: number, z: number, m: number) { const o: [number, number][] = []; for (const i of this.T.act) { const e = this.T.E[i]; const B = this.N.box[e.parent]; if (B && (x < B[0] - m - 20 || x > B[2] + m + 20 || z < B[1] - m - 20 || z > B[3] + m + 20)) continue; let d = 1e9; for (const l of e.surf) for (let j = 1; j < l.length; j++) d = Math.min(d, segDist(x, z, l[j - 1], l[j])); d -= e.w / 2; if (d < m) o.push([d, i]); } return o.sort((a, b) => a[0] - b[0]).map(q => q[1]); }
   pathAt(x: number, z: number, m: number) { let b = -1, d = m + 1.6; for (const p of this.T.paths) { const q = project(p.line, x, z).d; if (q < d) { d = q; b = p.n; } } return b; }
   /** Where a road end dropped at x,z would attach. */
   snap(x: number, z: number, r: number, not = -1): { p: P2; to: 'junction' | 'street' | 'free'; name: string } {

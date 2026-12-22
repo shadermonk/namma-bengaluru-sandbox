@@ -1,8 +1,8 @@
 <!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8"><title>Namma Bengaluru sandbox</title>
-<meta name="claude:search" content="A city-building sandbox set in an ink-and-watercolour 3D drawing of central Bengaluru, from Vidhana Soudha to MG Road. The player demolishes buildings, draws roads, flyovers, underpasses and footpaths, sets one-way streets and turn bans and puts up homes, offices, temples and gardens block by block, while modelled traffic reacts. Daylight, sun position and weather follow the real city, live. Players publish cities to a gallery and remix each other's. Isometric architectural-sketch look; similar to Cities: Skylines or SimCity.">
-<meta name="description" content="Central Bengaluru as a living ink-and-watercolour map, with its real time, sun and weather. Look around, find out what is where, then redraw it and publish your version.">
-<meta property="og:title" content="Namma Bengaluru sandbox"><meta property="og:description" content="A living ink-and-watercolour map of central Bengaluru that you can redraw. Publish your city or remix someone else’s.">
+<meta name="claude:search" content="A city-building sandbox set in an ink-and-watercolour 3D drawing of inner Bengaluru, from Malleshwaram to Jayanagar and Majestic to Indiranagar, with the Namma Metro running through it. The player demolishes buildings, draws roads, flyovers, underpasses and footpaths, sets one-way streets and turn bans and puts up homes, offices, temples and gardens block by block, while modelled traffic reacts. Daylight, sun position and weather follow the real city, live. Players publish cities to a gallery and remix each other's. Isometric architectural-sketch look; similar to Cities: Skylines or SimCity.">
+<meta name="description" content="Inner Bengaluru as a living ink-and-watercolour map, with its real time, sun and weather. Look around, follow the metro, find out what is where, then redraw it and publish your version.">
+<meta property="og:title" content="Namma Bengaluru sandbox"><meta property="og:description" content="A living ink-and-watercolour map of Bengaluru and its metro that you can redraw. Publish your city or remix someone else’s.">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@500;600;700;800&family=Baloo+Tamma+2:wght@500;700&family=Hind:wght@400;500;600&display=swap" rel="stylesheet">
@@ -13,7 +13,7 @@
     <p id="tNow" role="status"></p></div>
   <div id="start"><button id="enter" class="big" disabled><span id="enterText">Drawing the city…</span><i id="bar"></i></button><button id="tGal" hidden>See cities people made</button></div></div>
 <div id="app" inert>
-<canvas id="view" aria-label="3D map of central Bengaluru"></canvas>
+<canvas id="view" aria-label="3D map of central Bengaluru"></canvas><div id="stops" aria-hidden="true" hidden></div>
 <header id="brand"><button id="menu" title="Your cities, sharing and about" aria-label="Menu"></button><b>Namma Bengaluru</b></header>
 <button id="world" title="City gallery" aria-label="City gallery"></button>
 <section id="live" aria-label="Bengaluru right now"></section>
@@ -28,8 +28,7 @@
 </div>
 <dialog id="dlg"><form method="dialog"><h2>Your city</h2><p id="saveNote"></p>
   <div id="mineOnly"><label for="cityName">Name</label><input id="cityName" class="name" maxlength="60" autocomplete="off"><p id="fromNote" hidden></p>
-  <div class="btns"><button type="button" id="publish" class="main">Publish</button><button type="button" id="copy">Copy link</button><button type="button" id="openGal">City gallery</button></div><p id="linkNote" aria-live="polite">Publish to the public gallery, or send a link that opens your city.</p></div>
-  <h3 id="othersHead">Your other cities</h3><div id="others"></div><div class="btns"><button type="button" id="newCity">Start a new city</button><button type="button" id="reset" class="risk">Start this one over</button></div>
+  <div class="btns"><button type="button" id="publish" class="main">Publish</button><button type="button" id="copy">Copy link</button><button type="button" id="openGal">City gallery</button><button type="button" id="reset" class="risk">Start over</button></div><p id="linkNote" aria-live="polite">Publishing keeps your city in the public gallery. A copied link also holds the whole city.</p></div>
   <h3>Open someone’s city</h3><label for="code">Paste a link or code</label><textarea id="code" rows="2" spellcheck="false"></textarea><p id="codeNote" aria-live="polite"></p><div class="btns"><button type="button" id="load">Open</button></div>
   <h3>What is live here</h3><p>The clock, daylight and shadows follow Bengaluru’s real time and the real position of the sun. Weather and air quality are current estimates from <a href="https://open-meteo.com/" target="_blank" rel="noopener">Open-Meteo</a>, refreshed every 15 minutes.</p><p id="trafNote"></p><h3>Where the map comes from</h3><p>Streets, buildings and place names: © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap contributors</a>, ODbL. Most building heights: Google Open Buildings, CC BY 4.0. Descriptions: Wikidata. Weather: Open-Meteo, CC BY 4.0. Neighbourhoods have no official borders, so the sign names the nearest one.</p><button class="main" value="ok">Back to the city</button></form></dialog>
 <dialog id="pub"><h2>Publish your city</h2><canvas id="pubPlan" width="640" height="340" aria-hidden="true"></canvas><p id="pubSum"></p>

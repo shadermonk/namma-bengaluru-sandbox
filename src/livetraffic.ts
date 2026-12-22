@@ -44,7 +44,7 @@ export function readBuses(j: any): { now: Bit[]; share: Bit[]; at: number; avg: 
   return { now, share, at: j.freshness.source_updated * 1000, avg: T ? L / T : 0 };
 }
 const MIN = 6e4;
-/** Keeps the live speeds fresh: buses every 5 minutes, or TomTom every 3 (its main roads outside the centre every 15). */
+/** Keeps the live speeds fresh: buses every 5 minutes, or TomTom every 6, as each refresh takes about 70 tiles (its main roads outside the centre every 15). */
 export class LiveTraffic {
   live: Live | null = null; /** when the speeds were true */ at = 0; /** why there is nothing live, in plain words */ why = 'Fetching live traffic…'; onchange = () => {}; credit: { text: string; href: string }; readonly by: 'bus' | 'tomtom'; private next = 0; private got = 0; private outer: { t: number; r: Float32Array } | null = null; private busy = false; private bad = 0; private box: number[];
   constructor(private net: RawNet, private core: number[], private key = KEY) { this.by = key ? 'tomtom' : 'bus'; this.credit = key ? { text: '© TomTom', href: 'https://www.tomtom.com' } : { text: 'BMTC buses, via reclaim.city, CC BY 4.0', href: 'https://reclaim.city/' }; let a = 1e9, b = 1e9, c = -1e9, d = -1e9; for (const e of net.edges) { const g = e[9] as number[]; for (let i = 0; i < g.length; i += 2) { a = Math.min(a, g[i] / 10); c = Math.max(c, g[i] / 10); b = Math.min(b, g[i + 1] / 10); d = Math.max(d, g[i + 1] / 10); } } this.box = [a, b, c, d]; }
@@ -58,13 +58,13 @@ export class LiveTraffic {
   }
   private async buses(now: number) {
     const m = this.net.edges.length * 2, r = new Float32Array(m), s = new Float32Array(m), n = new Float32Array(m), inC = (e: number) => !!this.net.edges[e][6], [w, no] = lonlat(this.core[0], this.core[1]), [ea, so] = lonlat(this.core[2], this.core[3]);
-    const q = await fetch(`https://api.reclaim.city/traffic/v1/bengaluru/speeds?bbox=${w},${so},${ea},${no}&min_buses=2&limit=1000`); if (!q.ok) throw q.status; const d = readBuses(await q.json()); if (now - d.at > 25 * MIN) throw 0;
+    const q = await fetch(`https://api.reclaim.city/traffic/v1/bengaluru/speeds?bbox=${w},${so},${ea},${no}&min_buses=2&limit=5000`); if (!q.ok) throw q.status; const d = readBuses(await q.json()); if (now - d.at > 25 * MIN) throw 0;
     const k = match(this.net, d.share, inC, r, undefined, 8, n); match(this.net, d.now, inC, s, undefined, 8); if (k < 60) throw 'few'; this.live = { r, s, shut: new Uint8Array(m), n: k, bus: { n, avg: d.avg } }; this.at = d.at; this.next = now + 5 * MIN;
   }
   private async tomtom(now: number) {
     const E = this.net.edges, inC = (e: number) => !!E[e][6], m = E.length * 2, r = new Float32Array(m), s = new Float32Array(m), shut = new Uint8Array(m), [rel, abs] = await Promise.all([this.get('relative', 14, this.core), this.get('absolute', 14, this.core)]);
     if (!this.outer || now - this.outer.t > 14.5 * MIN) { const o = new Float32Array(m); try { match(this.net, await this.get('relative', 11, this.box), e => !inC(e) && E[e][2] < 5, o); this.outer = { t: now, r: o }; } catch { this.outer = null; } }
-    if (this.outer) r.set(this.outer.r); const n = match(this.net, rel, inC, r, shut); match(this.net, abs, inC, s); if (n < 40) throw 0; for (let i = 0; i < m; i++) r[i] = Math.min(1, r[i]); this.live = { r, s, shut, n }; this.at = now; this.next = now + 3 * MIN;
+    if (this.outer) r.set(this.outer.r); const n = match(this.net, rel, inC, r, shut); match(this.net, abs, inC, s); if (n < 40) throw 0; for (let i = 0; i < m; i++) r[i] = Math.min(1, r[i]); this.live = { r, s, shut, n }; this.at = now; this.next = now + 6 * MIN;
     if (this.credit.text === '© TomTom') void fetch(`https://api.tomtom.com/map/2/copyrights/caption.json?key=${encodeURIComponent(this.key)}`).then(q => q.ok ? q.json() : null).then(j => { if (typeof j?.copyrightsCaption === 'string' && /tomtom/i.test(j.copyrightsCaption)) { this.credit.text = j.copyrightsCaption.slice(0, 60); this.onchange(); } }).catch(() => {});
   }
 }

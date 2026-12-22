@@ -1,8 +1,8 @@
 import { describe, it, expect } from 'vitest'; import fs from 'node:fs';
 import { buildTopo, Net, inKey, outKey, canGo, turn, turnName, roadLine, slice, type Road, type EdgeOp } from '../src/topo'; import { lineLen, type P2 } from '../src/geo';
-import { assign, buildArcs, demand, gravity, inherit, ITERS, K0, type RawNet } from '../src/traffic/engine';
-const raw: RawNet = JSON.parse(fs.readFileSync('public/map/net.json', 'utf8')), cal = JSON.parse(fs.readFileSync('public/map/calib.json', 'utf8')), N = new Net(raw), b = fs.readFileSync('public/map/base.bin'), V = new Uint16Array(b.buffer.slice(b.byteOffset, b.byteOffset + b.length)), m = raw.edges.length * 2;
-const seed = Float32Array.from(V.subarray(2 * m, 3 * m)), D = demand(gravity(raw), 2, false);
+import { assign, buildArcs, demand, gravity, inherit, ITERS, K0, typical, type RawNet } from '../src/traffic/engine';
+const raw: RawNet = JSON.parse(fs.readFileSync('public/map/net.json', 'utf8')), cal = JSON.parse(fs.readFileSync('public/map/calib.json', 'utf8')), N = new Net(raw), b = fs.readFileSync('public/map/base.bin'), V = new Uint16Array(b.buffer.slice(b.byteOffset, b.byteOffset + b.length)), m = raw.main! * 2;
+const seed = typical(raw, 2, cal.trips, V.subarray(2 * m, 3 * m)), D = demand(gravity(raw), 2, false);
 const run = (T: ReturnType<typeof buildTopo>, it = ITERS) => { const A = buildArcs(raw, T.mods, cal.speedFactor); return { A, r: assign(raw, A, D, cal.trips[2], inherit(A, T.mods, N.n0, seed), it, K0) }; };
 const mid = (i: number): P2 => { const l = slice(N.lines[i], N.lens[i] * .45, N.lens[i] * .55); return l[0]; };
 const long = N.core.filter(i => N.ground[i] && raw.edges[i][2] <= 5 && N.lens[i] > 120 && raw.edges[i][4] === 0), e0 = long[0];
