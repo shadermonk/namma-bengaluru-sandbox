@@ -37,7 +37,7 @@ export class LiveCard {
   /** seen: when the live speeds were read, or 0 when they are modelled. */
   traffic(s: string, seen: number, why: string, label: string) { if (s !== this.flow || label !== this.label || seen !== this.seen || why !== this.why) { this.flow = s; this.seen = seen; this.why = why; this.label = label; this.draw(); } }
   /** One line for the title screen. */
-  line() { const w = this.w; return `It’s ${clockText(hourOf(this.ms))} in Bengaluru${w ? `, ${Math.round(w.temp)}°C, ${sayWeather(w.code)[0].toLowerCase()}` : ''}.`; }
+  line() { const w = this.w; return `${clockText(hourOf(this.ms))}${w ? ` · ${Math.round(w.temp)}°C, ${sayWeather(w.code)[0].toLowerCase()}` : ''}`; }
   private draw() {
     const w = this.w, F = $('facts'), row = (a: string, b: string) => { const d = el('div'); d.append(el('dt', a), el('dd', b)); F.append(d); }; F.replaceChildren(); $('wx').replaceChildren(); const dark = this.ms > 0 && sunAt(this.ms).el < -.8;
     if (w) { const [say, l] = sayWeather(w.code); $('wx').innerHTML = big(sky(l, dark)); $('wx').append(el('b', Math.round(w.temp) + '°'), el('span', say)); row('Feels like', Math.round(w.feels) + '°C'); row('Humidity', Math.round(w.hum) + '%'); row('Wind', `${Math.round(w.wind)} km/h ${compass(w.from)}`); if (w.chance !== null) row('Rain, next 6 hours', w.chance + '%'); if (w.aqi !== null) row('Air (US AQI)', `${Math.round(w.aqi)}, ${sayAir(w.aqi)}`); }
