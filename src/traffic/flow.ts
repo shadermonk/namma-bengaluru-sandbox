@@ -30,10 +30,10 @@ export class Flow {
   seen(i: number) { return !!this.lr && this.lr[i] > 0; }
   /** Where the street is measured, today's speed is the measured one, and the player's changes shift it by as much as the model says they would. */
   ratio(i: number, now = true) { const m = this.model(i, now), l = this.lr ? this.lr[i] : 0; return !(l > 0) ? m : !now || !this.dirty ? l : Math.max(.04, Math.min(1, l * m / this.model(i, false))); }
-  /** Free-flow speed in km/h: worked back from the measured speed if there is one. */
+  /** Free-flow speed in km/h: worked back from the measured speed if there is one. On bus streets this is a bus's best speed, stops included. */
   free(i: number, now = true) { const s = this.ls ? this.ls[i] : 0, A = now || i >= this.m0 ? this.arcs : this.arcs0; return s > 0 && !this.live!.shut[i] ? s / this.lr![i] : A.len[i] / 1000 / (A.t0[i] / 60); }
   /** Average speed (km/h) and hours lost to congestion per hour, central area only. */
-  core(now: boolean, W?: Float32Array) { const V = W || (now ? this.v : this.v0), A = now ? this.arcs : this.arcs0; let L = 0, T = 0, F = 0; for (let i = 0; i < A.mE; i++) { if (!(V[i] > 0) || !A.on[i]) continue; const e = i >> 1; if (e < this.net.edges.length && !this.net.edges[e][6]) continue; const km = A.len[i] / 1000, f = W ? A.t0[i] / 60 : km / this.free(i, now); L += V[i] * km; T += V[i] * (W ? arcTime(A, i, V[i]) / 60 : f / this.ratio(i, now)); F += V[i] * f; } return { speed: L / T, lost: T - F }; }
+  core(now: boolean, W?: Float32Array) { const V = W || (now ? this.v : this.v0), A = now ? this.arcs : this.arcs0; let L = 0, T = 0, F = 0; for (let i = 0; i < A.mE; i++) { if (!(V[i] > 0) || !A.on[i]) continue; const e = i >> 1; if (e < this.net.edges.length && !this.net.edges[e][6]) continue; const km = A.len[i] / 1000, f = W || this.live?.bus ? A.t0[i] / 60 : km / this.free(i, now); /* bus speeds include stops, so they set how slow a road is, not how fast cars go */ L += V[i] * km; T += V[i] * (W ? arcTime(A, i, V[i]) / 60 : f / this.ratio(i, now)); F += V[i] * f; } return { speed: L / T, lost: T - F }; }
   /** Vehicle-hours lost over a whole day in the central area, now vs original. */
   day() { const o = this.weekend ? 8 : 0; let a = 0, b = 0; for (let k = 0; k < 8; k++) { const span = ((HOURS[(k + 1) % 8] - HOURS[(k + 7) % 8]) + 24) % 24 / 2; a += this.core(true, this.cur[k + o]).lost * span; b += this.core(false, this.ref[k + o]).lost * span; } return { now: a, was: b }; }
 }

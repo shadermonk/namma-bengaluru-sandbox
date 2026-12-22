@@ -22,7 +22,7 @@ const sky = (l: Look, dark: boolean) => l === 'sun' ? dark ? MOON : SUN : `${l =
 const el = (t: string, s = '', c = '') => { const e = document.createElement(t); if (s) e.textContent = s; if (c) e.className = c; return e; };
 /** The card at the top right: clock, sun path, weather, air and traffic. */
 export class LiveCard {
-  private w: Weather | null = null; private lost = false; private ms = 0; private flow = ''; private seen = 0; private why = ''; private day = -1;
+  private w: Weather | null = null; private lost = false; private ms = 0; private flow = ''; private seen = 0; private why = ''; private label = ''; private day = -1;
   constructor() { const b = el('button') as HTMLButtonElement; b.type = 'button'; b.innerHTML = '<output id="clock"></output><span id="date"></span><span id="wx"></span>' + svg('<path class="chev" d="M6 15l6-6 6 6"/>'); b.onclick = () => { const s = !$('live').classList.contains('small'); this.fold(s); if (document.body.dataset.mode !== 'edit') try { localStorage.setItem('namma-card', s ? 'small' : 'open'); } catch { /* private window */ } }; const s = el('div'); s.innerHTML = '<svg id="sky" viewBox="0 0 280 78" role="img"></svg><dl id="facts"></dl><p></p>'; $('live').append(b, ...s.childNodes); let was: string | null = null; try { was = localStorage.getItem('namma-card'); } catch { /* private window */ } this.fold(was ? was === 'small' : innerWidth < 900 || innerHeight < 620); this.weather(null); }
   fold(small: boolean) { $('live').classList.toggle('small', small); const b = $('live').querySelector('button')!; b.setAttribute('aria-expanded', String(!small)); b.title = small ? 'Show date, weather and traffic' : 'Show less'; }
   private was = false;
@@ -35,13 +35,13 @@ export class LiveCard {
   }
   weather(w: Weather | null, lost = false) { if (w) this.w = w; this.lost = lost; this.draw(); }
   /** seen: when the live speeds were read, or 0 when they are modelled. */
-  traffic(s: string, seen = 0, why = '') { if (s !== this.flow || seen !== this.seen || why !== this.why) { this.flow = s; this.seen = seen; this.why = why; this.draw(); } }
+  traffic(s: string, seen: number, why: string, label: string) { if (s !== this.flow || label !== this.label || seen !== this.seen || why !== this.why) { this.flow = s; this.seen = seen; this.why = why; this.label = label; this.draw(); } }
   /** One line for the title screen. */
   line() { const w = this.w; return `It’s ${clockText(hourOf(this.ms))} in Bengaluru${w ? `, ${Math.round(w.temp)}°C, ${sayWeather(w.code)[0].toLowerCase()}` : ''}.`; }
   private draw() {
     const w = this.w, F = $('facts'), row = (a: string, b: string) => { const d = el('div'); d.append(el('dt', a), el('dd', b)); F.append(d); }; F.replaceChildren(); $('wx').replaceChildren(); const dark = this.ms > 0 && sunAt(this.ms).el < -.8;
     if (w) { const [say, l] = sayWeather(w.code); $('wx').innerHTML = big(sky(l, dark)); $('wx').append(el('b', Math.round(w.temp) + '°'), el('span', say)); row('Feels like', Math.round(w.feels) + '°C'); row('Humidity', Math.round(w.hum) + '%'); row('Wind', `${Math.round(w.wind)} km/h ${compass(w.from)}`); if (w.chance !== null) row('Rain, next 6 hours', w.chance + '%'); if (w.aqi !== null) row('Air (US AQI)', `${Math.round(w.aqi)}, ${sayAir(w.aqi)}`); }
-    if (this.flow) row(this.seen ? 'Traffic, live' : 'Traffic, modelled', this.flow); $('live').querySelector('p')!.textContent = (this.seen ? `Traffic at ${clockText(hourOf(this.seen))}. ` : this.why ? this.why + ' ' : '') + (w ? `Weather for ${clockText(hourOf(w.at))}${this.lost ? '. Could not refresh it' : ''}.` : this.lost ? 'Live weather can’t be reached right now. Trying again soon.' : 'Fetching the weather…');
+    if (this.flow) row(this.label, this.flow); $('live').querySelector('p')!.textContent = (this.seen ? `${this.label.startsWith('Bus') ? 'Buses over the hour to' : 'Traffic at'} ${clockText(hourOf(this.seen))}. ` : this.why ? this.why + ' ' : '') + (w ? `Weather for ${clockText(hourOf(w.at))}${this.lost ? '. Could not refresh it' : ''}.` : this.lost ? 'Live weather can’t be reached right now. Trying again soon.' : 'Fetching the weather…');
   }
 }
 export interface Info { pic: string; title: string; kn?: string; kind: string; say?: string; rows: [string, string][]; badge?: string; wiki?: string }
