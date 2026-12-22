@@ -1,0 +1,27 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><title>Namma Bengaluru sandbox</title>
+<meta name="claude:search" content="A city-building sandbox set in an ink-and-watercolour 3D drawing of central Bengaluru, from Vidhana Soudha to MG Road. The player demolishes buildings, draws roads, flyovers, underpasses and footpaths, sets one-way streets and turn bans and places homes, offices, temples and parks on a budget, while modelled traffic changes by time of day. Isometric architectural-sketch look; similar to Cities: Skylines or SimCity.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@500;600;700&family=Hind:wght@400;500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/src/style.css"></head><body>
+<canvas id="view" aria-label="3D map of central Bengaluru"></canvas>
+<header id="top"><h1>Namma Bengaluru</h1>
+  <div class="stat"><b id="cash">₹500 Cr</b><span id="day">Day 1</span></div>
+  <div class="stat"><b id="speed">–</b><span id="speedNote">average speed, city centre</span></div>
+  <div class="stat wide"><b id="green">–</b><span>green cover</span></div>
+  <div class="acts"><button id="undo" title="Undo (Ctrl+Z)" aria-label="Undo"></button><button id="redo" title="Redo" aria-label="Redo"></button><button id="menu" title="Save, share and settings" aria-label="Menu"></button></div></header>
+<nav id="tools" aria-label="Tools"></nav><div id="shelf" hidden></div>
+<aside id="panel" hidden aria-live="polite"></aside>
+<div id="legend"><div class="seg" id="mode" role="group" aria-label="Traffic colours"><button data-m="now" aria-pressed="true">Now</button><button data-m="before" aria-pressed="false">Original</button><button data-m="change" aria-pressed="false">Change</button><button data-m="off" aria-pressed="false">Off</button></div><div id="key"></div></div>
+<footer id="time"><button id="play" aria-label="Play or pause time"></button><output id="clock">9:00 am</output><div class="track"><canvas id="curve" aria-hidden="true"></canvas><input id="hour" type="range" min="0" max="23.99" step="0.01" value="9" aria-label="Time of day"></div><div class="seg" id="week" role="group" aria-label="Day type"><button data-w="0" aria-pressed="true">Weekday</button><button data-w="1" aria-pressed="false">Weekend</button></div></footer>
+<div id="turn"><button id="rl" aria-label="Rotate left" title="Rotate left (Q)"></button><button id="rr" aria-label="Rotate right" title="Rotate right (E)"></button><button id="zi" aria-label="Zoom in" title="Zoom in">+</button><button id="zo" aria-label="Zoom out" title="Zoom out">−</button></div>
+<div id="tip" hidden></div><div id="toast" role="status"></div>
+<p id="credit">Map © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap contributors</a>, ODbL. Heights: Google Open Buildings, CC BY 4.0</p>
+<dialog id="dlg"><form method="dialog"><h2>Your city</h2><p id="saveNote">Your changes save in this browser as you play.</p>
+  <label class="row"><input type="checkbox" id="free"> <span>Free build: nothing costs money</span></label>
+  <h3>Share this version</h3><p>Copy the code and send it. Anyone can paste it here to open your city.</p><button type="button" id="copy">Copy city code</button>
+  <label for="code">Open a city from a code</label><textarea id="code" rows="3" spellcheck="false"></textarea><div class="btns"><button type="button" id="load">Open this city</button><button type="button" id="reset" class="risk">Start over</button></div>
+  <h3>About the traffic</h3><p>Traffic is modelled, not live. Trips come from real building volumes and are tuned to published 2025 Bengaluru travel times for the morning and evening rush. Other hours are estimates.</p><button class="main" value="ok">Back to the city</button></form></dialog>
+<div id="load0"><div><h2>Namma Bengaluru</h2><p id="loadMsg">Unpacking the city…</p><progress id="bar" max="100" value="0"></progress></div></div>
+<script type="module" src="/src/main.ts"></script></body></html>

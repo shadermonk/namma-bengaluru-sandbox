@@ -1,0 +1,27 @@
+{
+ "name": "namma-sandbox",
+ "private": true,
+ "version": "0.1.0",
+ "type": "module",
+ "scripts": {
+  "dev": "vite",
+  "build": "tsc --noEmit && vite build",
+  "map": "node scripts/build_map.mjs && node scripts/calibrate.ts && node scripts/make_ref.ts",
+  "test": "vitest run",
+  "data": "node scripts/fetch_heights.mjs && node scripts/fetch_density.mjs"
+ },
+ "dependencies": {
+  "earcut": "^3.2.4",
+  "idb-keyval": "^6.3.0",
+  "three": "^0.187.0"
+ },
+ "devDependencies": {
+  "@types/earcut": "^3.0.0",
+  "@types/three": "^0.187.0",
+  "geotiff": "^3.0.5",
+  "proj4": "^2.23.0",
+  "typescript": "^7.1.2",
+  "vite": "^8.4.3",
+  "vitest": "^5.1.2"
+ }
+}

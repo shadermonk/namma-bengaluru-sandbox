@@ -1,0 +1,7 @@
+node_modules/
+dist/
+# Raw map downloads (about 60 MB). The game only needs public/map, which is included.
+data/raw/
+.DS_Store
+.env*
+*.local
