@@ -12,7 +12,7 @@ A city sandbox on the real map of central Bengaluru, Vidhana Soudha to MG Road, 
 - `src/traffic/engine.ts` is the traffic model: trips between 243 zones, routes that react to congestion. It runs in background workers.
 - `src/topo.ts` works out the street network after edits: joins, crossings, splits, turn bans. `tests/topo.test.ts` covers it.
 - `src/world.ts` builds the 3D city, `src/edits.ts` draws player changes, `src/game.ts` holds money, costs and saves.
-- `src/parts.ts` lists the building blocks and how they stack, `src/partmesh.ts` draws them, `src/studio.ts` is the building studio. The studio is new: its rules are tested, but dragging, resizing and saved designs still need a play-test.
+- `src/parts.ts` lists the building blocks and how they stack, `src/partmesh.ts` draws them, `src/studio.ts` is the building studio.
 - `src/ink.ts` gives the ink-and-watercolour look: border lines, paper grain and uneven pigment, added after the 3D scene is drawn.
 - A save is only the list of changes, never the map.
 
