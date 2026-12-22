@@ -21,7 +21,7 @@ A living ink-and-watercolour map of inner Bengaluru that you can redraw: about 1
 - `src/parts.ts` lists the building blocks and how they stack, `src/partmesh.ts` draws them, `src/studio.ts` is the building studio.
 - `src/ink.ts` gives the ink-and-watercolour look: border lines, paper grain and uneven pigment, added after the 3D scene is drawn.
 - `src/live.ts` works out Bengaluru's time and the sun's position, and reads the weather. `src/places.ts` answers "what is here?" from `public/map/places.json`.
-- `src/hud.ts` is the live card, hover card, icons and title screen. `src/title-art.ts` draws the title picture; `vite.config.ts` puts it in the page.
+- `src/hud.ts` is the live card, hover card, icons and the intro popup shown over the map. `src/title-art.ts` draws its picture; `vite.config.ts` puts it in the page.
 - A city is only the list of changes, never the map. Nothing is stored in the browser: publishing is what keeps a city.
 - `src/share.ts` packs a city into a short code and reads the gallery, `src/gallery.ts` is the publish, gallery and visiting screens.
 

@@ -6,14 +6,14 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@500;600;700;800&family=Baloo+Tamma+2:wght@500;700&family=Hind:wght@400;500;600&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="/src/style.css"></head><body>
-<div id="title" role="dialog" aria-modal="true" aria-labelledby="tName"><div id="art" aria-hidden="true"><!--art--></div>
-  <div id="pitch"><p id="tKn" lang="kn">ನಮ್ಮ ಬೆಂಗಳೂರು</p><h1 id="tName">Namma Bengaluru</h1>
+<link rel="stylesheet" href="/src/style.css"></head><body class="intro">
+<div id="title"><div id="pop" role="dialog" aria-modal="true" aria-labelledby="tName" aria-describedby="tSay"><h1 id="tName">Namma Bengaluru</h1><div id="art" aria-hidden="true"><!--art--></div>
+  <div id="pitch"><p id="tKn" lang="kn">ನಮ್ಮ ಬೆಂಗಳೂರು</p>
     <p id="tSay">The heart of the city, drawn in ink and lit by today’s sun. Wander it, find out what’s where, then pick up the pen and redraw it your way.</p>
-    <p id="tNow" role="status"></p></div>
-  <div id="start"><button id="enter" class="big" disabled><span id="enterText">Drawing the city…</span><i id="bar"></i></button><button id="tGal" hidden>See cities people made</button></div></div>
+    <button id="enter" class="big" disabled><span id="enterText">Drawing the city…</span><i id="bar"></i></button>
+    <p id="tNow" role="status"></p></div></div></div>
 <div id="app" inert>
-<canvas id="view" aria-label="3D map of central Bengaluru"></canvas><div id="stops" aria-hidden="true" hidden></div>
+<canvas id="view" aria-label="3D map of inner Bengaluru"></canvas><div id="stops" aria-hidden="true" hidden></div>
 <header id="brand"><button id="menu" title="Your cities, sharing and about" aria-label="Menu"></button><b>Namma Bengaluru</b></header>
 <button id="world" title="City gallery" aria-label="City gallery"></button>
 <section id="live" aria-label="Bengaluru right now"></section>

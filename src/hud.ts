@@ -57,12 +57,12 @@ export class InfoCard {
     const r = c.getBoundingClientRect(); let l = x + 20, u = y + 18; if (l + r.width > innerWidth - 10) l = x - r.width - 18; if (u + r.height > innerHeight - 24) u = y - r.height - 14 > 8 ? y - r.height - 14 : Math.max(8, innerHeight - 24 - r.height); c.style.left = Math.max(8, l) + 'px'; c.style.top = u + 'px';
   }
 }
-/** The title screen: it doubles as the loading screen, so the wait has something to look at. */
+/** The intro popup over the live map. It doubles as the loading screen, so the wait has something to look at. */
 export class Title {
   private lays = [...document.querySelectorAll<SVGElement>('#art .lay')]; open = true;
-  constructor(still: boolean) { this.sky(Date.now()); if (!still) $('title').addEventListener('pointermove', e => { if (e.pointerType !== 'mouse') return; const x = e.clientX / innerWidth - .5, y = e.clientY / innerHeight - .5; for (const l of this.lays) l.style.transform = `translate(${-x * +l.dataset.k!}px,${-y * +l.dataset.k! * .4}px)`; }); }
+  constructor(still: boolean) { this.sky(Date.now()); if (!still) $('title').addEventListener('pointermove', e => { if (e.pointerType !== 'mouse') return; const x = e.clientX / innerWidth - .5, y = e.clientY / innerHeight - .5; for (const l of this.lays) l.style.transform = `translate(${-x * +l.dataset.k! * .4}px,${-y * +l.dataset.k! * .16}px)`; }); }
   sky(ms: number) { const s = sunAt(ms), h = hourOf(ms), t = $('title'); t.classList.toggle('low', s.el > -8 && s.el < 11); t.classList.toggle('dark', s.el <= -8); const up = s.el > -8; t.style.setProperty('--ox', (up ? 12 + Math.max(0, Math.min(1, (h - 6) / 12.5)) * 76 : 82) + '%'); t.style.setProperty('--oy', (up ? 48 - Math.max(0, s.el) * .5 : 17) + '%'); }
   progress(p: number, say?: string) { $('bar').style.width = `calc(${Math.min(100, p)}% - 8px)`; if (say) $('enterText').textContent = say; }
-  ready(label: string, go: () => void, gal: () => void) { const b = $<HTMLButtonElement>('enter'), g = $('tGal'); $('enterText').textContent = label; b.disabled = false; g.hidden = false; b.onclick = () => { this.leave(); go(); }; g.onclick = () => { this.leave(); go(); gal(); }; if (document.activeElement === document.body) b.focus({ preventScroll: true }); }
-  private leave() { this.open = false; $('app').inert = false; $('title').classList.add('gone'); $('title').inert = true; setTimeout(() => $('title').remove(), 950); }
+  ready(label: string, go: () => void) { const b = $<HTMLButtonElement>('enter'), t = $('title'); document.body.classList.add('drawn'); $('enterText').textContent = label; b.disabled = false; b.onclick = () => { if (!this.open) return; this.leave(); go(); }; t.onclick = e => { if (e.target === t) b.click(); }; addEventListener('keydown', e => { if (e.key === 'Escape' && this.open) b.click(); }); if (document.activeElement === document.body) b.focus({ preventScroll: true }); }
+  private leave() { this.open = false; $('app').inert = false; document.body.classList.remove('intro'); $('title').classList.add('gone'); $('title').inert = true; setTimeout(() => $('title').remove(), 600); }
 }
