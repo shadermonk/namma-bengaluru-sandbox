@@ -53,6 +53,9 @@ export interface Chunk { x: number; z: number; box: number[]; raw: RawB[]; roads
 export interface Tile { i: number; j: number; state: 0 | 1 | 2; box: number[]; tries: number; wait: number; /** number of its first small street, and how many */ first: number; many: number; cs: Chunk[]; d: RawTile | null; small?: Map<number, Small> }
 const CH = 500, ZERO = new THREE.Matrix4().makeScale(0, 0, 0), CELL = 60;
 
+/** With VITE_PACK set, tiles come nine to a file, for hosts that limit how many files a page may have. See scripts/pack.sh. */
+const PACK = !!(import.meta as any).env?.VITE_PACK, packs = new Map<string, Promise<Record<string, RawTile>>>(), read = async (f: string) => { const r = await fetch(`./map/${f}.json`); if (!r.ok) throw new Error('tile ' + r.status); return r.json(); };
+async function fetchTile(i: number, j: number): Promise<RawTile> { const n = `${i}_${j}`; if (!PACK) return read('t/' + n); const k = `${Math.floor(i / 3)}_${Math.floor(j / 3)}`; let p = packs.get(k); if (!p) { packs.set(k, p = read('p/' + k)); setTimeout(() => packs.delete(k), 2e4); p.catch(() => packs.delete(k)); } return (await p)[n]; }
 export class World {
   scene = new THREE.Scene(); chunks: Chunk[] = []; ids = new Map<string, [Chunk, number]>(); gone = new Set<string>();
   bounds: number[]; b: number[]; grid = new Map<string, Bld[]>(); facade = facadeMaterial(); road = roadMaterial(); plain = inky(new THREE.MeshLambertMaterial({ vertexColors: true }));
@@ -61,7 +64,7 @@ export class World {
   /** Called when a tile's data has arrived. */
   ontile: (t: RawTile) => void = () => {}; /** Called when a tile is dropped from memory. */ offtile: (t: RawTile) => void = () => {};
   /** Small screens get a shorter detailed view and keep less in memory. */
-  constructor(public base: Base, public net: RawNet, public small = false, private get: (i: number, j: number) => Promise<RawTile> = async (i, j) => { const r = await fetch(`./map/t/${i}_${j}.json`); if (!r.ok) throw new Error('tile ' + r.status); return r.json(); }) {
+  constructor(public base: Base, public net: RawNet, public small = false, private get: (i: number, j: number) => Promise<RawTile> = fetchTile) {
     this.bounds = this.b = base.bounds.map(v => v / 10); const z = base.size / 10; this.tiles = base.tiles.map(([i, j, , , n1, many]) => ({ i, j, state: 0, box: [this.b[0] + i * z, this.b[1] + j * z, this.b[0] + (i + 1) * z, this.b[1] + (j + 1) * z], tries: 0, wait: 0, first: OUT + n1, many, cs: [], d: null })); this.ground(); this.lampPaint(); this.protoTrees(); this.stadiums();
   }
 
