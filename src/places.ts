@@ -7,10 +7,14 @@ export interface Hood { name: string; kn: string; x: number; z: number; w: numbe
 const MINOR = /^(Homes|Offices and shops|Shops|Building site|Hotel|Apartments|Government office)$/;
 export class Places {
   /** Facts about buildings, filled in as the map loads. */
-  b: Record<string, Facts> = {}; spots: Spot[]; hoods: Hood[];
-  constructor(d: RawPlaces) { this.spots = d.spots.map(([name, use, r, area, f]) => { const ring = pts(r), X = ring.map(p => p[0]), Z = ring.map(p => p[1]); return { name, use, ring, area, f, box: [Math.min(...X), Math.min(...Z), Math.max(...X), Math.max(...Z)] }; }); this.hoods = d.hoods.map(([name, x, z, k, kn]) => ({ name, kn: kn || '', x: x / 10, z: z / 10, w: [.72, .85, 1][k] })); }
-  /** Smallest named grounds around a point; `min` skips small ones. The list is sorted by size. */
-  spot(x: number, z: number, big = false) { return this.spots.find(s => (!big || s.area > 4000 && !MINOR.test(s.use)) && x >= s.box[0] && x <= s.box[2] && z >= s.box[1] && z <= s.box[3] && inRing(s.ring, x, z)) || null; }
+  b: Record<string, Facts> = {}; private large: Spot[]; private some = new Map<object, Spot[]>(); hoods: Hood[];
+  private static read = (l: RawPlaces['spots']) => l.map(([name, use, r, area, f]) => { const ring = pts(r), X = ring.map(p => p[0]), Z = ring.map(p => p[1]); return { name, use, ring, area, f, box: [Math.min(...X), Math.min(...Z), Math.max(...X), Math.max(...Z)] } as Spot; });
+  constructor(d: RawPlaces) { this.large = Places.read(d.spots); this.hoods = d.hoods.map(([name, x, z, k, kn]) => ({ name, kn: kn || '', x: x / 10, z: z / 10, w: [.72, .85, 1][k] })); }
+  /** Facts and smaller grounds come and go with the map's tiles. */
+  add(t: { f?: Record<string, unknown>; p?: unknown[] }) { Object.assign(this.b, t.f); this.some.set(t, Places.read((t.p || []) as RawPlaces['spots'])); }
+  drop(t: { f?: Record<string, unknown> }) { for (const k in t.f) delete this.b[k]; this.some.delete(t); }
+  /** Smallest named grounds around a point; `min` skips small ones.  */
+  spot(x: number, z: number, big = false) { let b: Spot | null = null; for (const l of [this.large, ...this.some.values()]) for (const s of l) if ((!b || s.area < b.area) && (!big || s.area > 4000 && !MINOR.test(s.use)) && x >= s.box[0] && x <= s.box[2] && z >= s.box[1] && z <= s.box[3] && inRing(s.ring, x, z)) b = s; return b; }
   /** Nearest neighbourhood. Bengaluru has no agreed borders between them, so this is a best guess. */
   hood(x: number, z: number) { let b = this.hoods[0], d = 1e9; for (const h of this.hoods) { const e = Math.hypot(h.x - x, h.z - z) * h.w; if (e < d) { d = e; b = h; } } return b; }
 }

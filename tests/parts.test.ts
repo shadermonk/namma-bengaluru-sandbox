@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest'; import fs from 'node:fs';
 import { clean, high, levels, LIMIT, make, PARTS, restAt, riders, settle, STARTERS, totals } from '../src/parts'; import { designMesh } from '../src/partmesh'; import { Game } from '../src/game';
-const net = JSON.parse(fs.readFileSync('public/map/net.json', 'utf8'));
+import { openNet } from '../src/traffic/engine'; const net = openNet(JSON.parse(fs.readFileSync('public/map/net.json', 'utf8')));
 describe('building blocks', () => {
   it('stack, and follow when the block below changes', () => { const P = [make('shops', 0, 0, { n: 1 }), make('homes', 0, 0, { n: 3 }), make('tile', 0, 0)]; let s = settle(P); expect(s.on).toEqual([-1, 0, 1]); expect(s.y[1]).toBeCloseTo(4.2); expect(s.y[2]).toBeCloseTo(4.2 + 9.9); P[1].n = 5; s = settle(P); expect(s.y[2]).toBeCloseTo(4.2 + 16.5); P.splice(1, 1); expect(settle(P).y[1]).toBeCloseTo(4.2); });
   it('a block carries its riders, not its neighbours', () => { const P = [make('homes', 0, 0), make('homes', 30, 0), make('tile', 0, 0), make('tile', 30, 0)]; expect(riders(P, 0)).toEqual([0, 2]); });

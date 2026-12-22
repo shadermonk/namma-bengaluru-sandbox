@@ -1,5 +1,5 @@
-import { area, P2 } from './geo'; import type { Bld } from './world'; import type { RawNet } from './traffic/engine'; import { clean, OVER, ringOf, settle, totals, PARTS, type Part } from './parts'; import { pack, unpack, type From } from './share'; import { ROADS, type EdgeOp, type Kind, type Road, type TurnOp } from './topo';
-export type Op = { t: 'rm'; id: string } | EdgeOp | ({ t: 'turns' } & TurnOp) | { t: 'road2'; kind: Kind; p: P2[]; rm: string[] } | { t: 'bend'; n: number; p: P2[]; rm: string[] }
+import { area, P2 } from './geo'; import type { Bld } from './world'; import { OUT, type RawNet } from './traffic/engine'; import { clean, OVER, ringOf, settle, totals, PARTS, type Part } from './parts'; import { pack, unpack, type From } from './share'; import { ROADS, type EdgeOp, type Kind, type Road, type TurnOp } from './topo';
+export type Op = { t: 'rm'; id: string; /** where it stood, so its part of the map can be loaded */ x?: number; z?: number } | EdgeOp | ({ t: 'turns' } & TurnOp) | { t: 'road2'; kind: Kind; p: P2[]; rm: string[] } | { t: 'bend'; n: number; p: P2[]; rm: string[] }
   | { t: 'road'; a: number; b: number; p: P2[]; fly: boolean; rm: string[]; len: number } // first-version saves
   | { t: 'place'; k: string; x: number; z: number; r: number } | { t: 'design'; x: number; z: number; r: number; name: string; parts: Part[] } | { t: 'redesign'; n: number; name: string; parts: Part[] } | { t: 'rmp'; n: number } | { t: 'multi'; ops: Op[] };
 export interface Step { op: Op; label: string }
@@ -14,15 +14,24 @@ export const about = (p: Pick<Placed, 'k' | 'name' | 'parts'>) => p.parts ? { na
 export const outlines = (p: Pick<Placed, 'k' | 'x' | 'z' | 'r' | 'parts'>): { ring: P2[]; low: boolean; flat: boolean }[] => { if (!p.parts) return [{ ring: footprint(p.k, p.x, p.z, p.r), low: true, flat: false }]; const { y } = settle(p.parts); return p.parts.map((q, i) => ({ ring: ringOf(q, p.x, p.z, p.r), low: y[i] < OVER, flat: PARTS[q.k].flat })); };
 /** A building being worked on in the studio. */
 export interface Draft { n?: number; x: number; z: number; r: number; name: string; parts: Part[] }
-const LIM = 2e4;
+const LIM = 3e4;
 const OLD = 'namma-sandbox-v1';
 /** A city that an earlier version of the game stored in this browser. Read, never written. */
 export const oldSave = (): unknown => { try { return JSON.parse(localStorage.getItem(OLD) || 'null'); } catch { return null; } };
 export const forgetOld = () => { try { localStorage.removeItem(OLD); } catch { /* storage blocked */ } };
-const FIRST = 'osm-2026-12-22', MAP = 'osm-2026-12-22-wide';
-/** Rewrite a city made on the first, smaller map so its street changes land on the same streets of this one. */
-export function translate(d: any, net: RawNet): any {
-  if (!d || typeof d !== 'object' || !Array.isArray(d.steps) || !net.old || d.map && d.map !== FIRST) return d; const { n, e: E } = net.old, T = new Map(E.map(q => [q[0], Array.from({ length: (q.length - 1) / 3 }, (_, i) => q.slice(1 + i * 3, 4 + i * 3))])), n0 = net.edges.length;
+const FIRST = 'osm-2026-12-22', MAP = 'osm-2026-12-22-outer';
+/** The inner city in metres: where buildings removed in older cities stood. */
+export const INNER = [-5153, -3929, 5696, 5699];
+/** For each earlier map: how many streets it had, and where they are now: number there, then [street, metres along the old one, direction] for each piece. */
+export type Was = Record<string, { n: number; e: number[][] }>;
+/** Everything the changes touch, so that part of the map can be loaded. `loose`: some removed buildings have no position. */
+export function where(steps: Step[]) {
+  const pts: P2[] = [], streets: number[] = []; let loose = false; const run = (p: P2[]) => p.forEach((q, i) => { pts.push(q); if (!i) return; const a = p[i - 1], n = Math.min(80, Math.floor(Math.hypot(q[0] - a[0], q[1] - a[1]) / 400)); for (let k = 1; k <= n; k++) pts.push([a[0] + (q[0] - a[0]) * k / (n + 1), a[1] + (q[1] - a[1]) * k / (n + 1)]); });
+  for (const o of steps.flatMap(s => s.op.t === 'multi' ? s.op.ops : [s.op])) { if (o.t === 'rm') { if (o.x !== undefined && o.z !== undefined) pts.push([o.x, o.z]); else loose = true; } else if (o.t === 'road' || o.t === 'road2' || o.t === 'bend') run(o.p); else if ('e' in o) { if (o.e >= OUT) streets.push(o.e); } else if ('x' in o) pts.push([o.x, o.z]); } return { pts, streets, loose };
+}
+/** Rewrite a city made on an earlier, smaller map so its street changes land on the same streets of this one. */
+export function translate(d: any, net: RawNet, was: Was): any {
+  if (!d || typeof d !== 'object' || !Array.isArray(d.steps) || d.map === MAP || !Object.hasOwn(was, d.map || FIRST)) return d; const { n, e: E } = was[d.map || FIRST], T = new Map(E.map(q => [q[0], Array.from({ length: (q.length - 1) / 3 }, (_, i) => q.slice(1 + i * 3, 4 + i * 3))])), n0 = net.edges.length;
   const one = (o: any): any[] => { if (!o || typeof o !== 'object') return [o]; if (o.t === 'multi' && Array.isArray(o.ops)) return [{ ...o, ops: o.ops.flatMap(one) }];
     if (o.t === 'turns' && Array.isArray(o.ban)) { const arc = (a: number) => { const q = a >> 1; if (q >= n) return (q - n + n0) * 2 + (a & 1); const l = T.get(q); if (!l) return -1; let b = l[0], bd = 1e12; for (const c of l) { const p = net.edges[c[0]][9]; for (const k of [0, p.length - 2]) { const z = Math.hypot(p[k] / 10 - o.x, p[k + 1] / 10 - o.z); if (z < bd) { bd = z; b = c; } } } return b[0] * 2 + (b[2] < 0 ? 1 - (a & 1) : a & 1); }; return [{ ...o, ban: o.ban.map((b: any) => [arc(b?.[0]), arc(b?.[1])]).filter((b: number[]) => b[0] >= 0 && b[1] >= 0) }]; }
     if (!['dir', 'close', 'walk', 'rip', 'lanes'].includes(o.t) || !Number.isFinite(o.e)) return [o]; if (o.e >= n) return [{ ...o, e: o.e - n + n0 }]; const l = (T.get(o.e) || []).filter(c => !Array.isArray(o.r) || c[1] >= o.r[0] && c[1] <= o.r[1] || T.get(o.e)!.length === 1);
@@ -72,14 +81,16 @@ export class Game {
   leave() { const o = this.own; this.visit = this.own = null; if (o) Object.assign(this, o); else this.fresh(); }
   /** Carry on from the visited city. It takes the place of the player's own. */
   remix() { const v = this.visit; if (!v) return; if (v.n) this.from = { ...v }; this.name = `${v.title} remix`.slice(0, 60); this.visit = this.own = null; }
-  /** Set once the map has loaded, so cities from the first map can be translated. */
-  static net: RawNet | null = null;
-  load(d: any) { if (Game.net) d = translate(d, Game.net); if (!d || d.v !== 1 || !Array.isArray(d.steps)) return false;
+  /** Set once the map has loaded, so cities from earlier maps can be translated. */
+  static net: RawNet | null = null; static was: Was | null = null;
+  /** Call before loading a city: fetches what is needed to translate it if it was made on an earlier map. */
+  static async ready(d: any) { if (d && typeof d === 'object' && d.map !== MAP && !Game.was) { const r = await fetch('./map/old.json'); if (r.ok) Game.was = await r.json(); } return d; }
+  load(d: any) { if (Game.net && Game.was) d = translate(d, Game.net, Game.was); else if (d && d.map !== MAP && Game.net) return false; if (!d || d.v !== 1 || !Array.isArray(d.steps)) return false;
     if (d.steps.length > 5000) return false; const num = Number.isFinite, at = (v: any) => num(v) && Math.abs(v) < LIM, line = (p: any) => Array.isArray(p) && p.length > 1 && p.length < 400 && p.every((q: any) => at(q?.[0]) && at(q?.[1])), rng = (r: any) => r === undefined || Array.isArray(r) && num(r[0]) && num(r[1]), ids = (r: any) => Array.isArray(r) && r.every((x: any) => typeof x === 'string');
-    const ok = (o: any): boolean => { switch (o?.t) { case 'rm': return typeof o.id === 'string'; case 'dir': return num(o.e) && [-1, 0, 1].includes(o.d) && rng(o.r); case 'close': case 'walk': case 'rip': return num(o.e) && rng(o.r); case 'lanes': return num(o.e) && o.l >= 1 && o.l <= 8 && rng(o.r); case 'turns': return at(o.x) && at(o.z) && Array.isArray(o.ban) && o.ban.every((b: any) => num(b?.[0]) && num(b?.[1])); case 'road': return line(o.p) && ids(o.rm); case 'road2': return Object.hasOwn(ROADS, o.kind) && line(o.p) && ids(o.rm); case 'bend': return num(o.n) && line(o.p) && ids(o.rm); case 'place': return Object.hasOwn(PIECES, o.k) && at(o.x) && at(o.z) && num(o.r); case 'design': case 'redesign': { const c = clean(o.parts); if (!c || typeof o.name !== 'string' || o.name.length > 60 || !(o.t === 'design' ? at(o.x) && at(o.z) && num(o.r) : num(o.n))) return false; o.parts = c; return true; } case 'rmp': return num(o.n); case 'multi': return Array.isArray(o.ops) && o.ops.every((q: any) => q?.t !== 'multi' && ok(q)); default: return false; } };
+    const ok = (o: any): boolean => { switch (o?.t) { case 'rm': return typeof o.id === 'string' && (o.x === undefined && o.z === undefined || at(o.x) && at(o.z)); case 'dir': return num(o.e) && [-1, 0, 1].includes(o.d) && rng(o.r); case 'close': case 'walk': case 'rip': return num(o.e) && rng(o.r); case 'lanes': return num(o.e) && o.l >= 1 && o.l <= 8 && rng(o.r); case 'turns': return at(o.x) && at(o.z) && Array.isArray(o.ban) && o.ban.every((b: any) => num(b?.[0]) && num(b?.[1])); case 'road': return line(o.p) && ids(o.rm); case 'road2': return Object.hasOwn(ROADS, o.kind) && line(o.p) && ids(o.rm); case 'bend': return num(o.n) && line(o.p) && ids(o.rm); case 'place': return Object.hasOwn(PIECES, o.k) && at(o.x) && at(o.z) && num(o.r); case 'design': case 'redesign': { const c = clean(o.parts); if (!c || typeof o.name !== 'string' || o.name.length > 60 || !(o.t === 'design' ? at(o.x) && at(o.z) && num(o.r) : num(o.n))) return false; o.parts = c; return true; } case 'rmp': return num(o.n); case 'multi': return Array.isArray(o.ops) && o.ops.every((q: any) => q?.t !== 'multi' && ok(q)); default: return false; } };
     if (!d.steps.every((s: any) => s && typeof s.label === 'string' && ok(s.op))) return false; this.steps = d.steps.map((s: any) => ({ op: s.op, label: s.label })); /* older saves also held prices */ this.redoS = []; this.name = typeof d.name === 'string' && d.name.trim() ? d.name.slice(0, 60) : 'My Bengaluru'; const f = d.from; this.from = f && Number.isInteger(f.n) && f.n > 0 && typeof f.title === 'string' && typeof f.by === 'string' ? { n: f.n, title: f.title.slice(0, 80), by: f.by.slice(0, 40) } : null; return true; }
   code() { return pack(this.data()); }
-  async fromCode(c: string) { return this.load(await unpack(c)); }
+  async fromCode(c: string) { return this.load(await Game.ready(await unpack(c))); }
 }
 export const footprint = (k: string, x: number, z: number, r: number): P2[] => { const p = PIECES[k], c = Math.cos(r), s = Math.sin(r); return ([[-1, -1], [1, -1], [1, 1], [-1, 1]] as P2[]).map(([u, v]) => [x + u * p.w / 2 * c - v * p.d / 2 * s, z + u * p.w / 2 * s + v * p.d / 2 * c]); };
 export { area };

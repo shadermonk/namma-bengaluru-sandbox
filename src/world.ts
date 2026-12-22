@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { Base, Mesher, P2, RawB, RawTile, area, centroid, clipLine, clipRing, hash, inRing, obb, pts, rng, segDist } from './geo';
-import type { RawNet } from './traffic/engine'; import { inky, wash } from './ink';
+import { OUT, type RawNet } from './traffic/engine'; import { Net, type Small } from './topo'; import { inky, wash } from './ink';
 
 export const C = (h: string) => new THREE.Color(h);
 /** Paper, kerb and asphalt shades shared by the map and by what the player builds. */
@@ -50,31 +50,47 @@ const LAND: Record<string, { wall: string; roof: string }> = { 'Vidhana Soudha':
 interface Tree { x: number; z: number; m: THREE.Matrix4; mesh?: THREE.InstancedMesh; i: number }
 /** A quarter of a tile: 500 m square, drawn in full when near and as plain blocks when far. */
 export interface Chunk { x: number; z: number; box: number[]; raw: RawB[]; roads: RawTile['r']; trees: number[]; bl: Bld[] | null; full: THREE.Group | null; mesh: THREE.Mesh | null; index: Uint32Array; tr: Tree[]; far: THREE.Mesh | null; farIx: Uint32Array; farR: [number, number][]; want: boolean; d: number }
-interface Tile { i: number; j: number; state: 0 | 1 | 2; box: number[]; tries: number; wait: number }
+export interface Tile { i: number; j: number; state: 0 | 1 | 2; box: number[]; tries: number; wait: number; /** number of its first small street, and how many */ first: number; many: number; cs: Chunk[]; d: RawTile | null; small?: Map<number, Small> }
 const CH = 500, ZERO = new THREE.Matrix4().makeScale(0, 0, 0), CELL = 60;
 
 export class World {
   scene = new THREE.Scene(); chunks: Chunk[] = []; ids = new Map<string, [Chunk, number]>(); gone = new Set<string>();
   bounds: number[]; b: number[]; grid = new Map<string, Bld[]>(); facade = facadeMaterial(); road = roadMaterial(); plain = inky(new THREE.MeshLambertMaterial({ vertexColors: true }));
   treeProto: THREE.BufferGeometry[] = []; private clears: { test: (x: number, z: number) => boolean; box: number[] }[] = []; lampMat!: THREE.MeshBasicMaterial; backdrop!: THREE.Mesh; green = 0; land = 0;
-  tiles: Tile[]; private busy = 0; private frame = 0; private eye = { x: 0, z: 0 }; private hutG = new THREE.BoxGeometry(3.2, 2.5, 3).translate(0, 1.25, 0); private tankG = new THREE.CylinderGeometry(.95, 1.05, 1.9, 8).translate(0, .95, 0); private hutM = inky(new THREE.MeshLambertMaterial({ color: '#f8f7f3' }), .5); private tankM = inky(new THREE.MeshLambertMaterial({ color: '#5a5b60' }), .5); private lampG = new THREE.PlaneGeometry(34, 34).rotateX(-Math.PI / 2);
+  tiles: Tile[]; /** tiles that changes need: these load first and stay */ pins = new Set<Tile>(); private reach = 1300; private busy = 0; private frame = 0; private eye = { x: 0, z: 0 }; private hutG = new THREE.BoxGeometry(3.2, 2.5, 3).translate(0, 1.25, 0); private tankG = new THREE.CylinderGeometry(.95, 1.05, 1.9, 8).translate(0, .95, 0); private hutM = inky(new THREE.MeshLambertMaterial({ color: '#f8f7f3' }), .5); private tankM = inky(new THREE.MeshLambertMaterial({ color: '#5a5b60' }), .5); private lampG = new THREE.PlaneGeometry(34, 34).rotateX(-Math.PI / 2);
   /** Called when a tile's data has arrived. */
-  ontile: (t: RawTile) => void = () => {};
+  ontile: (t: RawTile) => void = () => {}; /** Called when a tile is dropped from memory. */ offtile: (t: RawTile) => void = () => {};
   /** Small screens get a shorter detailed view and keep less in memory. */
   constructor(public base: Base, public net: RawNet, public small = false, private get: (i: number, j: number) => Promise<RawTile> = async (i, j) => { const r = await fetch(`./map/t/${i}_${j}.json`); if (!r.ok) throw new Error('tile ' + r.status); return r.json(); }) {
-    this.bounds = this.b = base.bounds.map(v => v / 10); const z = base.size / 10; this.tiles = base.tiles.map(([i, j]) => ({ i, j, state: 0, box: [this.b[0] + i * z, this.b[1] + j * z, this.b[0] + (i + 1) * z, this.b[1] + (j + 1) * z], tries: 0, wait: 0 })); this.ground(); this.lampPaint(); this.protoTrees(); this.stadiums();
+    this.bounds = this.b = base.bounds.map(v => v / 10); const z = base.size / 10; this.tiles = base.tiles.map(([i, j, , , n1, many]) => ({ i, j, state: 0, box: [this.b[0] + i * z, this.b[1] + j * z, this.b[0] + (i + 1) * z, this.b[1] + (j + 1) * z], tries: 0, wait: 0, first: OUT + n1, many, cs: [], d: null })); this.ground(); this.lampPaint(); this.protoTrees(); this.stadiums();
   }
 
   // ---- loading: nearest tiles first
   private dist(q: number[], x: number, z: number) { return Math.hypot(Math.max(q[0] - x, 0, x - q[2]), Math.max(q[1] - z, 0, z - q[3])); }
   private async load(t: Tile) {
-    t.state = 1; this.busy++; try { this.add(t, await this.get(t.i, t.j)); t.state = 2; } catch { t.state = 0; t.tries++; t.wait = Date.now() + Math.min(60, 2 ** t.tries) * 1000; } finally { this.busy--; }
+    t.state = 1; this.busy++; try { this.add(t, await this.get(t.i, t.j)); t.state = 2; this.trim(); } catch { t.state = 0; t.tries++; t.wait = Date.now() + Math.min(60, 2 ** t.tries) * 1000; } finally { this.busy--; }
   }
-  private pump() { const lim = this.small ? 3 : 5; while (this.busy < lim) { let b: Tile | null = null, d = 1e9; for (const t of this.tiles) { if (t.state || t.wait > Date.now()) continue; const e = this.dist(t.box, this.eye.x, this.eye.z); if (e < d) { d = e; b = t; } } if (!b) return; void this.load(b); } }
+  private pump() { const lim = this.small ? 3 : 5; while (this.busy < lim) { let b: Tile | null = null, d = 1e9; for (const t of this.tiles) { if (t.state || t.wait > Date.now()) continue; const e = this.dist(t.box, this.eye.x, this.eye.z); if (e > this.reach && !this.pins.has(t)) continue; if (e < d) { d = e; b = t; } } if (!b) return; void this.load(b); } }
+  private async fetch(l: Tile[]) { for (let k = 0; k < 4 && l.some(t => t.state !== 2); k++) { await Promise.all(l.filter(t => !t.state).map(t => this.load(t))); while (l.some(t => t.state === 1)) await new Promise(r => setTimeout(r, 40)); } return l.every(t => t.state === 2); }
   /** Wait for the tiles touching a circle. Gives up quietly if the network fails. */
-  async need(x: number, z: number, r: number) { const l = this.tiles.filter(t => this.dist(t.box, x, z) <= r); for (let k = 0; k < 4 && l.some(t => t.state !== 2); k++) { await Promise.all(l.filter(t => !t.state).map(t => this.load(t))); while (l.some(t => t.state === 1)) await new Promise(r => setTimeout(r, 40)); } return l.every(t => t.state === 2); }
-  all() { return this.need(0, 0, 1e6); }
-  get loaded() { let n = 0; for (const t of this.tiles) if (t.state === 2) n++; return n / this.tiles.length; }
+  need(x: number, z: number, r: number) { return this.needTiles(this.tiles.filter(t => this.dist(t.box, x, z) <= r)); }
+  /** Load these and keep them until the next such request. */
+  needTiles(l: Iterable<Tile>) { this.hold = new Set(l); return this.fetch([...this.hold]); } private hold = new Set<Tile>();
+  /** Wait for everything the player's changes touch. */
+  needPins() { return this.fetch([...this.pins]); }
+  /** Tiles at these points, tiles holding these small streets, and tiles touching a box. */
+  tilesFor(p: P2[], streets: number[] = [], box?: number[]) { const s = new Set<Tile>(), z = this.base.size / 10, at = new Map(this.tiles.map(t => [t.i + '_' + t.j, t])); for (const q of p) { const t = at.get(Math.floor((q[0] - this.b[0]) / z) + '_' + Math.floor((q[1] - this.b[1]) / z)); if (t) s.add(t); } for (const e of streets) { const t = this.tiles.find(t => e >= t.first && e < t.first + t.many); if (t) s.add(t); } if (box) for (const t of this.tiles) if (t.box[0] < box[2] && t.box[2] > box[0] && t.box[1] < box[3] && t.box[3] > box[1]) s.add(t); return s; }
+  tileOf(c: Chunk) { return this.tiles.find(t => t.cs.includes(c)); }
+  /** Keep memory in bounds: beyond a set number, the furthest tiles are dropped. They load again when needed. */
+  private trim() { const on = this.tiles.filter(t => t.state === 2), cap = this.small ? 9 : 34; if (on.length <= cap) return; const far = on.filter(t => !this.pins.has(t) && !this.hold.has(t)).map(t => ({ t, d: this.dist(t.box, this.eye.x, this.eye.z) })).filter(q => q.d > this.reach + 150).sort((a, b) => b.d - a.d); for (const { t } of far.slice(0, on.length - cap)) this.unload(t); }
+  private unload(t: Tile) {
+    for (const c of t.cs) { if (c.full) this.drop(c); if (c.far) { this.scene.remove(c.far); c.far.geometry.dispose(); c.far = null; } for (const r of c.raw) this.ids.delete(r[0]); if (c.bl) for (const b of c.bl) this.cells(b.ring, g => { const l = this.grid.get(g); if (!l) return; const k = l.indexOf(b); if (k >= 0) l.splice(k, 1); if (!l.length) this.grid.delete(g); }); }
+    const cs = new Set(t.cs); this.chunks = this.chunks.filter(c => !cs.has(c)); this.offtile(t.d!); t.cs = []; t.d = null; t.small = undefined; t.state = 0; this.masked();
+  }
+  private cells(ring: P2[], f: (g: string) => void) { let x0 = 1e9, z0 = 1e9, x1 = -1e9, z1 = -1e9; for (const p of ring) { x0 = Math.min(x0, p[0]); x1 = Math.max(x1, p[0]); z0 = Math.min(z0, p[1]); z1 = Math.max(z1, p[1]); } for (let x = Math.floor(x0 / CELL); x <= Math.floor(x1 / CELL); x++) for (let z = Math.floor(z0 / CELL); z <= Math.floor(z1 / CELL); z++) f(x + ',' + z); }
+  /** Small streets of the loaded tiles within r of a point, and of those that changes need. Null if the tiles right here are already in `have`. */
+  streetsNear(x: number, z: number, r: number, have: Set<Tile> | null): Set<Tile> | null { const near = (m: number) => this.tiles.filter(t => t.state === 2 && t.many && (this.pins.has(t) || this.dist(t.box, x, z) < m)); if (have && near(r).every(t => have.has(t))) return null; return new Set(near(r + 900)); }
+  smalls(t: Tile) { if (!t.small) { t.small = new Map(); (t.d?.s || []).forEach((q, k) => { const o: P2[] = []; let X = t.box[0] * 10, Z = t.box[1] * 10; for (let i = 0; i < q[8].length; i += 2) o.push([(X += q[8][i]) / 10, (Z += q[8][i + 1]) / 10]); t.small!.set(t.first + k, Net.small(q, o)); }); } return t.small; }
   private add(t: Tile, d: RawTile) {
     const X = t.box[0] * 10, Z = t.box[1] * 10, abs = (f: number[]) => { const o = new Array(f.length); let x = X, z = Z; for (let i = 0; i < f.length; i += 2) { o[i] = x += f[i]; o[i + 1] = z += f[i + 1]; } return o as number[]; };
     const n = Math.round((t.box[2] - t.box[0]) / CH), cs: Chunk[] = []; for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) { const x = t.box[0] + i * CH, z = t.box[1] + j * CH; cs.push({ x: x + CH / 2, z: z + CH / 2, box: [x, z, x + CH, z + CH], raw: [], roads: [], trees: [], bl: null, full: null, mesh: null, index: new Uint32Array(0), tr: [], far: null, farIx: new Uint32Array(0), farR: [], want: false, d: 0 }); }
@@ -82,23 +98,39 @@ export class World {
     for (const [id, k, H, m, h, nm, o, hs] of d.b) { const r = abs(o); let x = 0, z = 0; for (let i = 0; i < r.length; i += 2) { x += r[i]; z += r[i + 1]; } const c = of(x / r.length * 2, z / r.length * 2); this.ids.set(id, [c, c.raw.length]); c.raw.push([id, k, H, m, h, nm, r, (hs || []).map(abs)]); }
     for (const [c, w, l, ow, p] of d.r) { const r = abs(p), m = (r.length >> 2) * 2; of(r[m], r[m + 1]).roads.push([c, w, l, ow, r]); }
     for (let i = 0; i < d.t.length; i += 4) { const x = d.t[i] + X, z = d.t[i + 1] + Z; of(x, z).trees.push(x, z, d.t[i + 2], d.t[i + 3]); }
-    this.chunks.push(...cs); this.ontile(d);
+    t.cs = cs; t.d = d; this.chunks.push(...cs); this.ontile(d);
   }
 
   // ---- what to draw where
   /** Called every frame: fetches, builds a little, and swaps between near and far views. True if the picture changed. */
   stream(x: number, z: number, vh: number, vw: number, ms = 5) {
-    this.eye.x = x; this.eye.z = z; const near = vh < (this.small ? 1500 : 3000), R = Math.hypot(vw / 2, vh / 1.19) + 60; let ch = false;
+    this.eye.x = x; this.eye.z = z; const near = vh < (this.small ? 1500 : 3000), R = Math.hypot(vw / 2, vh / 1.19) + 60; let ch = false; this.reach = vh > 9000 ? 200 : Math.min(R + 300, this.small ? 2300 : 5200);
     if (this.frame++ % 6 === 0) { this.pump(); for (const c of this.chunks) { c.d = this.dist(c.box, x, z); c.want = near && c.d < R; } this.chunks.sort((a, b) => a.d - b.d); }
     const t0 = performance.now(), left = () => performance.now() - t0 < ms;
     for (const c of this.chunks) { if (!left()) break; if (c.want && !c.full) { this.build(c); ch = true; } }
-    for (const c of this.chunks) { if (!left()) break; if (!c.far) { this.block(c); ch = true; } }
+    for (const c of this.chunks) { if (!left()) break; if (!c.far) { this.block(c); ch = true; } } if (ch) this.masked();
     let kept = 0; const cap = this.small ? 26 : 130; for (const c of this.chunks) { if (c.full) { if (c.full.visible !== c.want) { c.full.visible = c.want; ch = true; } if (++kept > cap && !c.want) { this.drop(c); ch = true; } } if (c.far) { const v = !(c.full && c.want); if (c.far.visible !== v) { c.far.visible = v; ch = true; } } }
     return ch;
   }
   /** Build everything wanted at once, for the opening view and for tests. */
   settle(x: number, z: number, vh: number, vw: number) { this.frame = 0; this.stream(x, z, vh, vw, 1e5); }
   private drop(c: Chunk) { const own = new Set([this.hutG, this.tankG, this.lampG, ...this.treeProto]); c.full!.traverse(o => { const m = o as THREE.Mesh; if (!m.isMesh) return; if ((m as THREE.InstancedMesh).isInstancedMesh) (m as THREE.InstancedMesh).dispose(); if (!own.has(m.geometry as any)) m.geometry.dispose(); }); this.scene.remove(c.full!); c.full = c.mesh = null; c.tr = []; if (c.bl) for (const b of c.bl) { b.deco = []; b.extra = undefined; b.len = 0; } }
+
+  // ---- the whole city from afar: a picture of roofs and roads, shown wherever the real thing is not loaded
+  private mask!: THREE.DataTexture; private cols = 0;
+  /** Tell the picture which blocks are drawn for real. */
+  private masked() { if (!this.mask) return; const a = this.mask.image.data as Uint8Array, was = a.slice(), k = this.base.size / 10 / this.per; a.fill(0); for (const c of this.chunks) if (c.far || c.full) a[Math.floor(((c.box[1] + c.box[3]) / 2 - this.b[1]) / k) * this.cols + Math.floor(((c.box[0] + c.box[2]) / 2 - this.b[0]) / k)] = 255; if (a.some((v, i) => v !== was[i])) this.mask.needsUpdate = true; }
+  private per = 4;
+  async overview(url: string) {
+    const r = await fetch(url); if (!r.ok) return; const blob = await r.blob(), max = this.small ? 1536 : 3072, bmp = await createImageBitmap(blob, { imageOrientation: 'none', ...(this.small ? { resizeWidth: max, resizeQuality: 'high' as const } : {}) }), tex = new THREE.Texture(bmp); tex.flipY = false; tex.generateMipmaps = true; tex.minFilter = THREE.LinearMipmapLinearFilter; tex.anisotropy = 4; tex.needsUpdate = true;
+    const b = this.b, z = this.base.size / 10; this.cols = (Math.max(...this.tiles.map(t => t.i)) + 1) * this.per; const rows = (Math.max(...this.tiles.map(t => t.j)) + 1) * this.per; this.mask = new THREE.DataTexture(new Uint8Array(this.cols * rows), this.cols, rows, THREE.RedFormat); this.mask.needsUpdate = true;
+    const m = new THREE.MeshLambertMaterial({ color: '#ffffff' }), u = { over: { value: tex }, done: { value: this.mask }, sz: { value: new THREE.Vector4((b[2] - b[0]) / (this.cols * z / this.per), (b[3] - b[1]) / (rows * z / this.per), 0, 0) }, uNight: night };
+    m.onBeforeCompile = s => { Object.assign(s.uniforms, u); s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec2 vO;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvO=uv;'); s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec2 vO;uniform sampler2D over,done;uniform vec4 sz;uniform float uNight;').replace('#include <color_fragment>', `#include <color_fragment>
+      if(texture2D(done,vO*sz.xy).r>.5)discard;vec3 o=texture2D(over,vO).rgb;float a=0.;vec3 c=vec3(0.);
+      c=vec3(.60,.575,.54);a=o.r*.62;c=mix(c,vec3(.80,.785,.76),o.b*.8);a=max(a,o.b*.75);c=mix(c,vec3(.40,.395,.41),smoothstep(.1,.7,o.g));a=max(a,smoothstep(.02,.6,o.g)*.92);
+      diffuseColor=vec4(c,a);`).replace('#include <opaque_fragment>', 'outgoingLight+=uNight*vec3(1.,.72,.36)*(o.g*.035);\n#include <opaque_fragment>'); };
+    wash(m); m.depthWrite = false; const g = new THREE.PlaneGeometry(b[2] - b[0], b[3] - b[1]).rotateX(-Math.PI / 2), uv = g.getAttribute('uv'); for (let i = 0; i < uv.count; i++) uv.setY(i, 1 - uv.getY(i)); const q = new THREE.Mesh(g, m); q.position.set((b[0] + b[2]) / 2, .085, (b[1] + b[3]) / 2); q.renderOrder = -1; q.receiveShadow = false; this.scene.add(q); this.masked();
+  }
 
   ground() {
     const b = this.b, w = b[2] - b[0], d = b[3] - b[1], g = new Mesher(), cx = (b[0] + b[2]) / 2, cz = (b[1] + b[3]) / 2;
@@ -113,7 +145,7 @@ export class World {
   /** Buildings of a chunk as objects, made when first needed. */
   private wake(c: Chunk): Bld[] {
     if (c.bl) return c.bl; c.bl = c.raw.map(raw => { const [id, kind, H, , her, name, o] = raw; const ring = pts(o); if (area(ring) > 0) ring.reverse(); const b: Bld = { raw, id, ring, c: centroid(ring), area: Math.abs(area(ring)), h: H / 10, kind, name: name || '', heritage: !!her, chunk: c, start: 0, len: 0, far: [0, 0], deco: [], gone: this.gone.has(id) };
-      let x0 = 1e9, z0 = 1e9, x1 = -1e9, z1 = -1e9; for (const p of ring) { x0 = Math.min(x0, p[0]); x1 = Math.max(x1, p[0]); z0 = Math.min(z0, p[1]); z1 = Math.max(z1, p[1]); } for (let x = Math.floor(x0 / CELL); x <= Math.floor(x1 / CELL); x++) for (let z = Math.floor(z0 / CELL); z <= Math.floor(z1 / CELL); z++) { const g = x + ',' + z; (this.grid.get(g) || this.grid.set(g, []).get(g)!).push(b); } return b; });
+      this.cells(ring, g => { (this.grid.get(g) || this.grid.set(g, []).get(g)!).push(b); }); return b; });
     c.farR.forEach((r, i) => { c.bl![i].far = r; }); return c.bl;
   }
   /** Look a building up by its map id. Undefined until its tile has loaded. */

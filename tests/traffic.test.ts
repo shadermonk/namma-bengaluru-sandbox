@@ -1,8 +1,8 @@
 import { describe, it, expect } from 'vitest'; import fs from 'node:fs';
-import { assign, buildArcs, demand, gravity, inherit, noMods, ITERS, K0, typical, type RawNet, type Mods } from '../src/traffic/engine';
-const net: RawNet = JSON.parse(fs.readFileSync('public/map/net.json', 'utf8')), cal = JSON.parse(fs.readFileSync('public/map/calib.json', 'utf8'));
+import { assign, buildArcs, demand, gravity, inherit, noMods, ITERS, K0, blend, finish, gather, openNet, router, runs, typical, type RawNet, type Mods } from '../src/traffic/engine';
+const net: RawNet = openNet(JSON.parse(fs.readFileSync('public/map/net.json', 'utf8'))), cal = JSON.parse(fs.readFileSync('public/map/calib.json', 'utf8'));
 const V = new Uint16Array(fs.readFileSync('public/map/base.bin').buffer.slice(0) as ArrayBuffer), m = net.main! * 2, SLOT = 2;
-const base = typical(net, SLOT, cal.trips, V.subarray(SLOT * m, SLOT * m + m)), D = demand(gravity(net), SLOT, false);
+const R0 = runs(net, buildArcs(net, noMods(), cal.speedFactor)), base = typical(net, SLOT, cal.trips, V.subarray(SLOT * m, SLOT * m + m)), D = demand(gravity(net), SLOT, false);
 const run = (mods: Mods) => { const A = buildArcs(net, mods, cal.speedFactor); const v0 = inherit(A, mods, net.edges.length, base); return assign(net, A, D, cal.trips[SLOT], v0, ITERS, K0); };
 const core = net.edges.map((e, i) => ({ e, i })).filter(q => q.e[6] && q.i < net.main!);
 const both = (v: ArrayLike<number>, i: number) => v[2 * i] + v[2 * i + 1];
@@ -13,6 +13,7 @@ describe('traffic', () => {
     const rel = core.filter(q => both(base, q.i) > 300).map(q => Math.abs(both(same.v, q.i) - both(base, q.i)) / both(base, q.i)).sort((a, b) => a - b);
     console.log('noise median/p95', rel[rel.length >> 1].toFixed(3), rel[rel.length * .95 | 0].toFixed(3)); expect(rel[rel.length >> 1]).toBeLessThan(0.06);
   });
+  it('gives the same answer when the trips are shared out between helpers', () => { const A = buildArcs(net, noMods(), cal.speedFactor), v = gather(R0, A, base), P = [router(net, A, R0), router(net, A, R0), router(net, A, R0)], nz = net.zones.length; let lost = 0; for (let it = 0; it < 3; it++) { const y = new Float64Array(R0.m); lost = 0; P.forEach((p, i) => { const q = new Float64Array(R0.m); lost += p(v, D, cal.trips[SLOT], q, Math.floor(nz * i / 3), Math.floor(nz * (i + 1) / 3)); q.forEach((x, k) => { y[k] += x; }); }); blend(v, y, it, K0); } const a = finish(A, R0, v, base, cal.trips[SLOT], lost), b = assign(net, A, D, cal.trips[SLOT], base, 3, K0); expect(a.unserved).toBe(b.unserved); let w = 0; for (let i = 0; i < a.v.length; i++) w = Math.max(w, Math.abs(a.v[i] - b.v[i])); expect(w).toBeLessThan(.01); });
   it('conserves flow at junctions', () => {
     const A = buildArcs(net, noMods(), cal.speedFactor), bal = new Float64Array(A.n), ends = new Set(net.zones.flatMap(z => z[4])); for (let i = 0; i < A.m; i++) if (A.go[i]) { bal[A.to[i]] += base[i]; bal[A.from[i]] -= base[i]; } // small streets carry an estimate, which need not balance
     let worst = 0; for (let i = 0; i < A.n; i++) if (!ends.has(i)) worst = Math.max(worst, Math.abs(bal[i])); expect(worst).toBeLessThan(8);
