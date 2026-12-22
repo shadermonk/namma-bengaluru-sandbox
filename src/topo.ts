@@ -1,9 +1,8 @@
 // Works out the street network after the player's changes: joins, crossings, splits, turn bans. Pure logic, no drawing.
 import { lineLen, pts, type P2 } from './geo'; import type { Mods, RawNet } from './traffic/engine';
 export type Kind = 'street' | 'avenue' | 'fly' | 'under' | 'path';
-/** rate = crore rupees per km */
-export const ROADS: Record<Kind, { name: string; cls: number; lanes: number; w: number; rate: number }> = {
-  street: { name: 'Street', cls: 4, lanes: 2, w: 7, rate: 12 }, avenue: { name: 'Avenue', cls: 3, lanes: 4, w: 13.4, rate: 22 }, fly: { name: 'Flyover', cls: 1, lanes: 4, w: 13.4, rate: 110 }, under: { name: 'Underpass', cls: 1, lanes: 4, w: 13.4, rate: 180 }, path: { name: 'Footpath', cls: 9, lanes: 0, w: 3.2, rate: 2 } };
+export const ROADS: Record<Kind, { name: string; cls: number; lanes: number; w: number }> = {
+  street: { name: 'Street', cls: 4, lanes: 2, w: 7 }, avenue: { name: 'Avenue', cls: 3, lanes: 4, w: 13.4 }, fly: { name: 'Flyover', cls: 1, lanes: 4, w: 13.4 }, under: { name: 'Underpass', cls: 1, lanes: 4, w: 13.4 }, path: { name: 'Footpath', cls: 9, lanes: 0, w: 3.2 } };
 export type Range = [number, number] | undefined;
 export type EdgeOp = { t: 'dir'; e: number; d: number; r?: Range } | { t: 'close' | 'walk' | 'rip'; e: number; on: boolean; r?: Range } | { t: 'lanes'; e: number; l: number; r?: Range };
 export interface TurnOp { x: number; z: number; ban: [number, number][] }

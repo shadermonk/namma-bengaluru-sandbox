@@ -13,9 +13,9 @@ export class Ink {
   rt: THREE.WebGLRenderTarget; private s = new THREE.Scene(); private c = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1); u: Record<string, THREE.IUniform>;
   constructor(public r: THREE.WebGLRenderer, night: { value: number }) {
     const d = new THREE.DepthTexture(4, 4, THREE.FloatType); d.minFilter = d.magFilter = THREE.NearestFilter; this.rt = new THREE.WebGLRenderTarget(4, 4, { samples: 4, depthTexture: d, colorSpace: THREE.SRGBColorSpace });
-    this.u = { tC: { value: this.rt.texture }, tD: { value: d }, wob: { value: 2 }, view: { value: new THREE.Vector2() }, org: { value: new THREE.Vector2() }, mpp: { value: 1 }, range: { value: 1 }, night };
+    this.u = { tC: { value: this.rt.texture }, tD: { value: d }, wob: { value: 2 }, view: { value: new THREE.Vector2() }, org: { value: new THREE.Vector2() }, mpp: { value: 1 }, range: { value: 1 }, night, cloud: { value: 0 }, rain: { value: 0 }, fog: { value: 0 }, t: { value: 0 }, drift: { value: new THREE.Vector2() } };
     const m = new THREE.ShaderMaterial({ uniforms: this.u, depthTest: false, depthWrite: false, toneMapped: false, vertexShader: 'varying vec2 vUv;void main(){vUv=uv;gl_Position=vec4(position.xy,0.,1.);}', fragmentShader: `
-      uniform sampler2D tC;uniform highp sampler2D tD;uniform vec2 view,org;uniform float wob,mpp,range,night;varying vec2 vUv;
+      uniform sampler2D tC;uniform highp sampler2D tD;uniform vec2 view,org;uniform vec2 drift;uniform float wob,mpp,range,night,cloud,rain,fog,t;varying vec2 vUv;
       float h(vec2 p){p=fract(p*vec2(123.34,456.21));p+=dot(p,p+45.32);return fract(p.x*p.y);}
       float n(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(h(i),h(i+vec2(1,0)),f.x),mix(h(i+vec2(0,1)),h(i+vec2(1,1)),f.x),f.y);}
       ivec2 lim;float D(ivec2 p){return texelFetch(tD,clamp(p,ivec2(0),lim),0).r*range;}
@@ -35,6 +35,9 @@ export class Ink {
         col=mix(col,vec3(hi)*1.04,clamp((blot-.42)*1.5,0.,.5)*min(1.,sat*2.2)*(1.-night*.7));col*=1.-(.5-blot)*.16*min(1.,sat*3.+.25);
         line*=1.-.55*smoothstep(1.4,3.,mpp);float g=h(floor(gl_FragCoord.xy*.5)+.5)*.5+n(gl_FragCoord.xy*.21)*.5;col*=1.-(g-.4)*.05;
         vec3 pen=mix(vec3(.028,.026,.03),vec3(.006,.008,.022),night);col=mix(col,mix(pen,C.rgb*.2,min(.75,sat*1.5)),line);
+        if(cloud>.05){vec2 q=w+drift;float c=n(q/760.)*.66+n(q/270.+9.)*.34;col*=1.-smoothstep(mix(.74,.34,cloud),mix(.84,.6,cloud),c)*.17*min(1.,5.*cloud*(1.05-cloud))*(1.-night*.8);} // shadows of passing clouds
+        if(fog>0.){col=mix(col,vec3(.86,.88,.89)*(1.-night*.6),fog*(.16+.42*n((w+drift*2.)/420.)));}
+        if(rain>0.){vec2 r=gl_FragCoord.xy/wob*1.6;float R=0.;for(int i=0;i<2;i++){float z=1.+float(i)*.7,x=(r.x+r.y*.2)/(7.*z),k=h(vec2(floor(x),float(i)));float f=fract(r.y/(130.*z)+t*(1.5+k)+k*7.);R+=step(.82,f)*smoothstep(.5,.2,abs(fract(x)-.5)*2.2)*step(h(vec2(floor(x)+3.,floor(r.y/(130.*z)+t*(1.5+k)+k*7.))),rain);}col=mix(col*(1.-rain*.1),mix(vec3(.3,.38,.5),vec3(.75,.8,.95),night),min(1.,R)*.4);} // rain as pen strokes
         gl_FragColor=vec4(col,1.);
         #include <colorspace_fragment>
       }` });
