@@ -1,6 +1,8 @@
 <!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8"><title>Namma Bengaluru sandbox</title>
-<meta name="claude:search" content="A city-building sandbox set in an ink-and-watercolour 3D drawing of central Bengaluru, from Vidhana Soudha to MG Road. The player demolishes buildings, draws roads, flyovers, underpasses and footpaths, sets one-way streets and turn bans and puts up homes, offices, temples and gardens block by block on a budget, while modelled traffic changes by time of day. Isometric architectural-sketch look; similar to Cities: Skylines or SimCity.">
+<meta name="claude:search" content="A city-building sandbox set in an ink-and-watercolour 3D drawing of central Bengaluru, from Vidhana Soudha to MG Road. The player demolishes buildings, draws roads, flyovers, underpasses and footpaths, sets one-way streets and turn bans and puts up homes, offices, temples and gardens block by block on a budget, while modelled traffic changes by time of day. Players publish cities to a gallery and remix each other's. Isometric architectural-sketch look; similar to Cities: Skylines or SimCity.">
+<meta name="description" content="Rebuild central Bengaluru on its real map: roads, flyovers, buildings, temples and gardens, with traffic that reacts. Publish your city and remix others.">
+<meta property="og:title" content="Namma Bengaluru sandbox"><meta property="og:description" content="Rebuild central Bengaluru on its real map, watch the traffic react, then publish your city or remix someone else’s.">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@500;600;700&family=Hind:wght@400;500;600&display=swap" rel="stylesheet">
@@ -10,18 +12,26 @@
   <div class="stat"><b id="cash">₹500 Cr</b><span id="day">Day 1</span></div>
   <div class="stat"><b id="speed">–</b><span id="speedNote">average speed, city centre</span></div>
   <div class="stat wide"><b id="green">–</b><span>green cover</span></div>
-  <div class="acts"><button id="undo" title="Undo (Ctrl+Z)" aria-label="Undo"></button><button id="redo" title="Redo" aria-label="Redo"></button><button id="menu" title="Save, share and settings" aria-label="Menu"></button></div></header>
+  <div class="acts"><button id="world" title="City gallery" aria-label="City gallery"></button><button id="undo" title="Undo (Ctrl+Z)" aria-label="Undo"></button><button id="redo" title="Redo" aria-label="Redo"></button><button id="menu" title="Save, share and settings" aria-label="Menu"></button></div></header>
 <nav id="tools" aria-label="Tools"></nav><div id="shelf" hidden></div>
 <aside id="panel" hidden aria-live="polite"></aside>
 <div id="legend"><div class="seg" id="mode" role="group" aria-label="Traffic colours"><button data-m="now" aria-pressed="true">Now</button><button data-m="before" aria-pressed="false">Original</button><button data-m="change" aria-pressed="false">Change</button><button data-m="off" aria-pressed="false">Off</button></div><div id="key"></div></div>
 <footer id="time"><button id="play" aria-label="Play or pause time"></button><output id="clock">9:00 am</output><div class="track"><canvas id="curve" aria-hidden="true"></canvas><input id="hour" type="range" min="0" max="23.99" step="0.01" value="9" aria-label="Time of day"></div><div class="seg" id="week" role="group" aria-label="Day type"><button data-w="0" aria-pressed="true">Weekday</button><button data-w="1" aria-pressed="false">Weekend</button></div></footer>
 <div id="turn"><button id="rl" aria-label="Rotate left" title="Rotate left (Q)"></button><button id="rr" aria-label="Rotate right" title="Rotate right (E)"></button><button id="zi" aria-label="Zoom in" title="Zoom in">+</button><button id="zo" aria-label="Zoom out" title="Zoom out">−</button></div>
-<div id="tip" hidden></div><div id="toast" role="status"></div>
+<div id="visit" role="region" aria-label="Visiting a city" hidden></div><div id="tip" hidden></div><div id="toast" role="status"></div>
 <p id="credit">Map © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap contributors</a>, ODbL. Heights: Google Open Buildings, CC BY 4.0</p>
-<dialog id="dlg"><form method="dialog"><h2>Your city</h2><p id="saveNote">Your changes save in this browser as you play.</p>
-  <label class="row"><input type="checkbox" id="free"> <span>Free build: nothing costs money</span></label>
-  <h3>Share this version</h3><p>Copy the code and send it. Anyone can paste it here to open your city.</p><button type="button" id="copy">Copy city code</button>
-  <label for="code">Open a city from a code</label><textarea id="code" rows="3" spellcheck="false"></textarea><div class="btns"><button type="button" id="load">Open this city</button><button type="button" id="reset" class="risk">Start over</button></div>
+<dialog id="dlg"><form method="dialog"><h2>Your city</h2><p id="saveNote"></p>
+  <div id="mineOnly"><label for="cityName">Name</label><input id="cityName" class="name" maxlength="60" autocomplete="off"><p id="fromNote" hidden></p>
+  <div class="btns"><button type="button" id="publish" class="main">Publish</button><button type="button" id="copy">Copy link</button><button type="button" id="openGal">City gallery</button></div><p id="linkNote" aria-live="polite">Publish to the public gallery, or send a link that opens your city.</p>
+  <label class="row"><input type="checkbox" id="free"> <span>Free build: nothing costs money</span></label></div>
+  <h3 id="othersHead">Your other cities</h3><div id="others"></div><div class="btns"><button type="button" id="newCity">Start a new city</button><button type="button" id="reset" class="risk">Start this one over</button></div>
+  <h3>Open someone’s city</h3><label for="code">Paste a link or code</label><textarea id="code" rows="2" spellcheck="false"></textarea><p id="codeNote" aria-live="polite"></p><div class="btns"><button type="button" id="load">Open</button></div>
   <h3>About the traffic</h3><p>Traffic is modelled, not live. Trips come from real building volumes and are tuned to published 2025 Bengaluru travel times for the morning and evening rush. Other hours are estimates.</p><button class="main" value="ok">Back to the city</button></form></dialog>
+<dialog id="pub"><h2>Publish your city</h2><canvas id="pubPlan" width="640" height="340" aria-hidden="true"></canvas><p id="pubSum"></p>
+  <label for="pubName">Name</label><input id="pubName" class="name" maxlength="60" autocomplete="off"><label for="pubNote">What did you change, and why? (optional)</label><textarea id="pubNote" rows="3" maxlength="400"></textarea><p id="pubFrom"></p>
+  <p>This is public. It posts to the game’s GitHub page with your GitHub username, and you need a free GitHub account. Close the post any time to take your city down.</p><p id="pubHow" aria-live="polite"></p>
+  <div class="btns"><a id="pubGo" class="main" target="_blank" rel="noopener">Continue on GitHub</a><button type="button" id="pubBack">Back</button></div></dialog>
+<dialog id="gal"><form method="dialog"><h2>City gallery</h2><button class="x" value="ok" aria-label="Close gallery">×</button></form><div class="galtop"><div class="seg" id="galSort" role="group" aria-label="Sort cities"><button type="button" data-s="new" aria-pressed="true">Newest</button><button type="button" data-s="liked" aria-pressed="false">Most liked</button></div><a id="galGit" target="_blank" rel="noopener">See on GitHub</a></div>
+  <p id="galSay" role="status"></p><div id="cities"></div><button type="button" id="galMore" hidden>Show more</button></dialog>
 <div id="load0"><div><h2>Namma Bengaluru</h2><p id="loadMsg">Unpacking the city…</p><progress id="bar" max="100" value="0"></progress></div></div>
 <script type="module" src="/src/main.ts"></script></body></html>

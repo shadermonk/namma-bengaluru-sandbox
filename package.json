@@ -8,6 +8,7 @@
   "build": "tsc --noEmit && vite build",
   "map": "node scripts/build_map.mjs && node scripts/calibrate.ts && node scripts/make_ref.ts",
   "test": "vitest run",
+  "deploy": "npm test && npm run build && sh scripts/deploy.sh",
   "data": "node scripts/fetch_heights.mjs && node scripts/fetch_density.mjs"
  },
  "dependencies": {

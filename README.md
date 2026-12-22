@@ -1,5 +1,7 @@
 # Namma Bengaluru sandbox (prototype)
 
+**Play it: https://shadermonk.github.io/namma-bengaluru-sandbox/**
+
 A city sandbox on the real map of central Bengaluru, Vidhana Soudha to MG Road, with traffic modelled across the whole city.
 
     npm install
@@ -15,6 +17,18 @@ A city sandbox on the real map of central Bengaluru, Vidhana Soudha to MG Road, 
 - `src/parts.ts` lists the building blocks and how they stack, `src/partmesh.ts` draws them, `src/studio.ts` is the building studio.
 - `src/ink.ts` gives the ink-and-watercolour look: border lines, paper grain and uneven pigment, added after the 3D scene is drawn.
 - A save is only the list of changes, never the map.
+- `src/share.ts` packs a city into a short code and reads the gallery, `src/gallery.ts` is the publish, gallery and visiting screens.
+
+## Publishing and remixing
+- **Publish** opens a filled-in GitHub post in this repo. Posts labelled `city` that are open make up the gallery. The form in `.github/ISSUE_TEMPLATE/city.yml` adds the label.
+- **Take a city down:** its author or the repo owner closes the post. The owner can also delete it.
+- **Visit** never touches the player's own city. **Remix** copies the city, credits the original and starts with a full budget.
+- **Copy link** puts the whole city in the link, with no account and nothing stored online.
+- The gallery uses GitHub's public API, which allows 60 requests an hour per network.
+- Running your own copy? Change `REPO` and `SITE` in `src/share.ts` and create a `city` label.
+
+## Putting a new version online
+`npm run deploy` runs the tests, builds, and pushes the result to the `gh-pages` branch, which GitHub Pages serves.
 
 ## Rebuilding the map
 `scripts/fetch_osm.sh <name> "<overpass query>"` fetches OpenStreetMap extracts to `data/raw`; then `npm run data` and `npm run map`.

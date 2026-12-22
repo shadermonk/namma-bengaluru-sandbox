@@ -1,0 +1,25 @@
+name: Publish a city
+description: Share your version of Bengaluru in the game's public gallery
+labels: ["city"]
+body:
+  - type: markdown
+    attributes:
+      value: The game fills this in for you. Give your city a title above, then choose the green button. This post is public and shows your GitHub username. Close it at any time to take your city out of the gallery.
+  - type: textarea
+    id: about
+    attributes:
+      label: About this city
+      description: What did you change, and why?
+  - type: input
+    id: based
+    attributes:
+      label: Remix of
+      description: Filled in when you started from someone else's city
+  - type: textarea
+    id: code
+    attributes:
+      label: City code
+      description: If this box is empty, click it and paste. The game already copied the code for you.
+      render: text
+    validations:
+      required: true
