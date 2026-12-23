@@ -5,7 +5,7 @@
 A living ink-and-watercolour map of Bengaluru that you can redraw: about 36 by 36 km, Yelahanka in the north to Bannerghatta and Electronic City in the south, Kengeri in the west to Whitefield in the east, with the whole Outer Ring Road. The Namma Metro runs through it. The clock, sun and weather are the real city's. Traffic is live where city buses run, and modelled elsewhere.
 
 - **Map**: look around. A street sign says which area the pointer is in.
-- **Search**: the button at the top right opens a box that suggests areas, stations, streets, lakes and landmarks as you type, and flies there. Spelling does not have to be exact.
+- **Search**: the button at the top right opens a box that suggests areas, stations, streets, lakes and landmarks as you type, and flies there. Spelling does not have to be exact. **My location**, at the top of the list, flies to where you are if that is on the map.
 - **Inspect**: point at a building, street, park or neighbourhood to see what it is. Click to keep the card open.
 - **Edit**: delete, redraw streets, build, then publish. Nothing costs money.
 
@@ -23,7 +23,7 @@ A living ink-and-watercolour map of Bengaluru that you can redraw: about 36 by 3
 - `src/parts.ts` lists the building blocks and how they stack, `src/partmesh.ts` draws them, `src/studio.ts` is the building studio.
 - `src/ink.ts` gives the ink-and-watercolour look: border lines, paper grain and uneven pigment, added after the 3D scene is drawn.
 - `src/live.ts` works out Bengaluru's time and the sun's position, and reads the weather. `src/places.ts` answers "what is here?" from `public/map/places.json`.
-- `src/search.ts` is the search box, `src/find.ts` ranks the suggestions.
+- `src/search.ts` is the search box, `src/find.ts` ranks the suggestions. `src/here.ts` reads the player's position for "My location": only when chosen, and it is never saved or put in a published city. Browsers allow it only on https pages and localhost.
 - `src/hud.ts` is the live card, hover card, icons and the intro popup shown over the map. `src/title-art.ts` draws its picture; `vite.config.ts` puts it in the page.
 - A city is only the list of changes, never the map. Nothing is stored in the browser: publishing is what keeps a city.
 - `src/share.ts` packs a city into a short code and reads the gallery, `src/gallery.ts` is the publish, gallery and visiting screens.

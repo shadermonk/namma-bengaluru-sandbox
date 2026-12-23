@@ -7,6 +7,7 @@ export const ICON = {
 export const NEEDLE = '<svg viewBox="0 0 34 34" aria-hidden="true"><path d="M17 3l5 14H12z" fill="#d3262d" stroke="#2b2422" stroke-width="1.6"/><path d="M17 31l5-14H12z" fill="#fffefb" stroke="#2b2422" stroke-width="1.6"/></svg>';
 /** Big illustrated icons, in the map's own colours. */
 export const PIC: Record<string, string> = {
+  here: `<circle cx="22" cy="22" r="13" fill="${B}"/><circle cx="22" cy="22" r="5" fill="#d3262d"/><path d="M22 3v9M22 32v9M3 22h9M32 22h9"/>`,
   map: `<path d="M4 10l12-5 12 5 12-5v29l-12 5-12-5-12 5z" fill="${P}"/><path d="M4 26q8-7 12-3t12-1 12 1v11l-12 5-12-5-12 5z" fill="${G}"/><path d="M16 5v29M28 10v29M4 18q8 5 14-1t22 2"/><path d="M22 7c-9 0-9 9 0 17 9-8 9-17 0-17z" fill="#d3262d"/><circle cx="22" cy="13.5" r="2.6" fill="${P}"/>`,
   inspect: `<path d="M9 36V18l9-7 9 7v18z" fill="${T}"/><path d="M6 20l12-10 12 10" /><path d="M15 36v-9h6v9" fill="${B}"/><circle cx="27" cy="22" r="10" fill="${B}" fill-opacity=".55"/><path d="M34.5 29.5l6.5 7" stroke-width="4.6"/><path d="M21.5 20q1.500-4 5.500-4.500"/>`,
   edit: `<path d="M5 38h34" /><path d="M7 38V23h15v15z" fill="${R}"/><path d="M7 28h15M7 33h15M14.500 23v5M11 28v5M18 28v5M14.500 33v5"/><path d="M22 29l3-9L37 6l6 5-12 14z" fill="${Y}"/><path d="M34 9.500l6 5M25 20l6 5M22 29l2.500-1"/>`,

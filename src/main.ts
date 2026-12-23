@@ -167,12 +167,12 @@ async function start() {
   // ---- going to a place that was searched for
   let trip: { a: [number, number, number]; b: [number, number, number]; t: number; d: number; up: number } | null = null, spot: { x: number; z: number; e: HTMLElement; until: number } | null = null;
   const drop2 = () => { spot?.e.remove(); spot = null; };
-  function goTo(p: Place) {
-    if (ST.open) { toast('Build it or cancel first.'); return; } if (IC.pinned) { IC.hide(); clear(HL); lookKey = ''; } const x = p[2] / 10, z = p[3] / 10, to = Math.max(260, Math.min(3200, p[4] * (p[1] === 'Area' ? .7 : 1))), far = Math.hypot(x - T.x, z - T.z); swoop = null; drop2(); const e = el('div', '', 'pin'); e.append(el('b', p[0])); if (p[5]) { const k = el('i', p[5]); k.lang = 'kn'; e.append(k); } $('stops').after(e); spot = { x, z, e, until: performance.now() + 14000 }; void W.need(x, z, phone ? 700 : 1300);
-    if (still) { T.set(x, 0, z); vh = vhT = to; clampT(); place(); } else trip = { a: [T.x, T.z, vh], b: [x, z, to], t: 0, d: Math.min(3.2, .9 + far / 9000), up: Math.max(0, Math.log(Math.max(1, Math.min(9000, far * 1.1) / Math.max(vh, to)))) }; $('toast').textContent = `Going to ${p[0]}.`; tagKey = '';
+  function goTo(p: Place, me = false) {
+    if (ST.open) { toast('Build it or cancel first.'); return; } if (IC.pinned) { IC.hide(); clear(HL); lookKey = ''; } const x = p[2] / 10, z = p[3] / 10, to = Math.max(260, Math.min(3200, p[4] * (p[1] === 'Area' ? .7 : 1))), far = Math.hypot(x - T.x, z - T.z); swoop = null; drop2(); const e = el('div', '', 'pin'); e.append(el('b', p[0])); if (p[5]) { const k = el('i', p[5]); k.lang = 'kn'; e.append(k); } if (me) e.append(el('i', p[1])); $('stops').after(e); spot = { x, z, e, until: performance.now() + 14000 }; void W.need(x, z, phone ? 700 : 1300);
+    if (still) { T.set(x, 0, z); vh = vhT = to; clampT(); place(); } else trip = { a: [T.x, T.z, vh], b: [x, z, to], t: 0, d: Math.min(3.2, .9 + far / 9000), up: Math.max(0, Math.log(Math.max(1, Math.min(9000, far * 1.1) / Math.max(vh, to)))) }; $('toast').textContent = `Going to ${me ? 'your location' : p[0]}.`; tagKey = '';
   }
   const fly = (dt: number) => { if (!trip) return; if (ptr.size) { trip = null; return; } trip.t = Math.min(1, trip.t + dt / trip.d); const k = trip.t * trip.t * (3 - 2 * trip.t), m = Math.min(1, Math.max(0, (k - .08) / .84)), { a, b, up } = trip; T.set(a[0] + (b[0] - a[0]) * m, 0, a[1] + (b[1] - a[1]) * m); vh = vhT = Math.exp(Math.log(a[2]) + (Math.log(b[2]) - Math.log(a[2])) * k + up * Math.sin(Math.PI * k)); clampT(); place(); if (trip.t === 1) trip = null; };
-  new Search(goTo);
+  new Search(goTo, W.b);
   const GL = new Gallery({ G, W, N: D.N, el, btn, toast, reload, busy: () => ST.open, frame: frameOn });
   let sure = 0; $('reset').onclick = () => { if (Date.now() - sure > 4000) { sure = Date.now(); $('reset').textContent = 'Erase everything?'; setTimeout(() => $('reset').textContent = 'Start over', 4000); return; } if (G.visit) return; const nm = G.name; G.fresh(); G.name = nm; forgetOld(); reload(); dlg.close(); toast('Back to today’s Bengaluru.'); };
   // ---- input

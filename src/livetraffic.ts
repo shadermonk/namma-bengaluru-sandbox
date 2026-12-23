@@ -36,11 +36,13 @@ export function match(net: RawNet, bits: Bit[], pick: (e: number) => boolean, r:
   return n;
 }
 const tiles = (box: number[], zoom: number) => { const [ax, ay] = tileAt(box[0], box[1], zoom), [bx, by] = tileAt(box[2], box[3], zoom), o: [number, number][] = []; for (let x = Math.floor(ax); x <= Math.floor(bx); x++) for (let y = Math.floor(ay); y <= Math.floor(by); y++) o.push([x, y]); return o; };
+/** Longitude and latitude to game metres: x = east, z = south. */
+export const fromLonLat = (lon: number, lat: number): [number, number] => [(lon - LON0) * KX, -(lat - LAT0) * KY];
 const lonlat = (x: number, z: number) => [LON0 + x / KX, LAT0 - z / KY].map(v => v.toFixed(5));
 /** Read reclaim.city's answer: one line per stop-to-stop road, in the direction the buses drive it. */
 export function readBuses(j: any): { now: Bit[]; share: Bit[]; at: number; avg: number } {
   const now: Bit[] = [], share: Bit[] = []; let L = 0, T = 0; if (!Array.isArray(j?.features) || !(j.freshness?.source_updated > 0)) throw new Error('not bus speeds');
-  for (const f of j.features) { const p = f?.properties || {}, v = p.speed_kmph_now, best = p.free_flow_kmph, w = p.buses_last_hour, c = f?.geometry?.type === 'LineString' ? f.geometry.coordinates : []; if (!(v > 0) || !(w > 0) || c.length < 2 || !c.every((q: any) => Number.isFinite(q?.[0]) && Number.isFinite(q?.[1]))) continue; const km = p.length_m > 0 ? p.length_m * w : 0; L += km; T += km / v; if (!(best > 0)) continue; const lines = [c.map((q: number[]): [number, number] => [(q[0] - LON0) * KX, -(q[1] - LAT0) * KY])], tags = { traffic_road_coverage: 'one_side' }; now.push({ lines, w, tags: { ...tags, traffic_level: v } }); share.push({ lines, w, tags: { ...tags, traffic_level: Math.min(1, v / best) } }); }
+  for (const f of j.features) { const p = f?.properties || {}, v = p.speed_kmph_now, best = p.free_flow_kmph, w = p.buses_last_hour, c = f?.geometry?.type === 'LineString' ? f.geometry.coordinates : []; if (!(v > 0) || !(w > 0) || c.length < 2 || !c.every((q: any) => Number.isFinite(q?.[0]) && Number.isFinite(q?.[1]))) continue; const km = p.length_m > 0 ? p.length_m * w : 0; L += km; T += km / v; if (!(best > 0)) continue; const lines = [c.map((q: number[]) => fromLonLat(q[0], q[1]))], tags = { traffic_road_coverage: 'one_side' }; now.push({ lines, w, tags: { ...tags, traffic_level: v } }); share.push({ lines, w, tags: { ...tags, traffic_level: Math.min(1, v / best) } }); }
   return { now, share, at: j.freshness.source_updated * 1000, avg: T ? L / T : 0 };
 }
 const MIN = 6e4;
