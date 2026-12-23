@@ -15,7 +15,7 @@ A living ink-and-watercolour map of Bengaluru that you can redraw: about 36 by 3
     npm run build    # static site in dist/
 
 ## How it fits together
-- `scripts/` turns open data into `public/map/`. `base.json` has the parks, lakes and metro, `t/` the buildings, trees and small roads in 2 km tiles, `net.json` the main roads and the inner city's small streets, `traffic.json` the calibrated volumes, `over.png` the whole city from afar, `find.json` the search list.
+- `scripts/` turns open data into `public/map/`. `base.json` has the parks, lakes, metro and airfields, `t/` the buildings, trees and small roads in 2 km tiles, `net.json` the main roads and the inner city's small streets, `traffic.json` the calibrated volumes, `over.png` the whole city from afar, `find.json` the search list.
 - `src/traffic/engine.ts` is the traffic model: trips between zones, routes that react to congestion. Background workers share out each pass (`src/traffic/flow.ts`), and a newer change stops older work. Small streets outside the first map's area carry typical traffic for their size; those near a player's change join the model.
 - `src/topo.ts` works out the street network after edits: joins, crossings, splits, turn bans. `tests/topo.test.ts` covers it.
 - Outside the inner city, small streets are kept in the tiles and join the street network only while the view is near them (`Edits.streets`, `swap` in `src/topo.ts`). They are numbered from 1,000,000 up.
@@ -51,7 +51,8 @@ Speeds come from [reclaim.city's traffic API](https://api.reclaim.city/docs/), w
 
 ## Rebuilding the map
 `npm run area` fetches OpenStreetMap extracts to `data/raw`. Run it again until nothing is missing; `scripts/fetch_quarters.sh roads_20` gets a cell that keeps timing out. The outer areas come from one file: put `karnataka-latest.osm.pbf` from download.openstreetmap.fr at `data/raw/pbf/karnataka.osm.pbf` (124 MB, read by `scripts/osm.mjs`). Then run `npm run data`, `npm run map` and `npm run places`, in that order: `places` adds building facts to the tiles that `map` writes.
-Rerunning `npm run map` renumbers streets. Cities remember which map they were made on, and `old.json` holds tables from the earlier maps' street numbers to today's, so older cities still open. Changing the map again needs a new map name in `src/game.ts` and another such table.
+Rerunning `npm run map` renumbers streets. Cities remember which map they were made on, and `old.json` holds tables from the earlier maps' street numbers to today's, so older cities still open. The map's edges and its name (`MAP`) are in `scripts/area.mjs`; the game reads the name from `base.json`. Changing the map again needs a new name there and another such table in `scripts/build_map.mjs`.
+The edges now reach 14 km further north, to take in Kempegowda International Airport. The map in `public/map` was built before that, so the airport, and the runways at HAL, Jakkur and Yelahanka, appear after the next rebuild. Keep the same `karnataka.osm.pbf` for it, so that streets in older cities can be matched.
 
 ## What is real and what is estimated
 - Live: time, daylight and sun position (calculated), weather and air quality (Open-Meteo's current estimates, not station readings, every 15 minutes). Only Bengaluru's position is sent.

@@ -1,7 +1,7 @@
 // The search button at the top: it opens into a box with suggestions, and choosing one flies there.
 import { Finder, type Place } from './find'; import { big, ICON, PIC, picFor, svg } from './hud';
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
-const FIRST = ['Whitefield', 'Marathahalli', 'Electronic City', 'Bannerughatta', 'Hebbal', 'Koramangala', 'Yelahanka'];
+const FIRST = ['Whitefield', 'Marathahalli', 'Electronic City', 'Bannerughatta', 'Hebbal', 'Koramangala', 'Yelahanka', 'Airport'];
 export class Search {
   private f: Finder | null = null; private wait: Promise<void> | null = null; private list: Place[] = []; private at = -1; open = false;
   constructor(private go: (p: Place) => void) {

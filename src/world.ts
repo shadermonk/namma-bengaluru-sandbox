@@ -1,6 +1,6 @@
 import * as THREE from 'three';
-import { Base, Mesher, P2, RawB, RawTile, area, centroid, clipLine, clipRing, hash, inRing, obb, pts, rng, segDist } from './geo';
-import { OUT, type RawNet } from './traffic/engine'; import { Net, type Small } from './topo'; import { inky, wash } from './ink';
+import { Base, Mesher, P2, RawB, RawStrip, RawTile, area, centroid, clipLine, clipRing, hash, inRing, lineLen, obb, pts, rng, segDist } from './geo';
+import { OUT, type RawNet } from './traffic/engine'; import { Net, slice, type Small } from './topo'; import { inky, wash } from './ink';
 
 export const C = (h: string) => new THREE.Color(h);
 /** Paper, kerb and asphalt shades shared by the map and by what the player builds. */
@@ -42,7 +42,16 @@ function roadMaterial() {
 const WALL: Record<number, string[]> = {
   0: ['#ffffff', '#fdfcf8', '#faf6ec', '#f7f7f4', '#fbf3e6'], 1: ['#ffffff', '#faf8f2', '#f6f4ee', '#f9f2e6'], 2: ['#f3f6f7', '#fbfbf9', '#eef2f3', '#f5f3ee'], 3: ['#fbf4e2', '#f7e6d4', '#faf3e6'], 4: ['#fbeccb', '#f8dfb8'], 5: ['#ffffff', '#faf5e8'], 6: ['#fbfdf8', '#eaf4ea'], 7: ['#ecebe6', '#e2e6e7'], 8: ['#efede7', '#e8e5dd'], 9: ['#f4f0f7', '#ece6f2'] };
 const ROOF = ['#f7f6f2', '#f1f0eb', '#ffffff', '#ebe9e3', '#f4f1ea', '#e9e9e7'], TILE = ['#e6a888', '#dd9a78', '#ecb898'];
-const AREA: Record<string, [string, number]> = { grass: ['#d3e2ae', .02], park: ['#bfd898', .03], wood: ['#adcb86', .04], sand: ['#f2e6c8', .05], stadium: ['#ebe6da', .05], pitch: ['#c9e09c', .06], water: ['#a5d0e4', .07] };
+const AREA: Record<string, [string, number]> = { grass: ['#d3e2ae', .02], park: ['#bfd898', .03], wood: ['#adcb86', .04], sand: ['#f2e6c8', .05], stadium: ['#ebe6da', .05], pitch: ['#c9e09c', .06], water: ['#a5d0e4', .07], airfield: ['#dbe6bb', .01], apron: ['#cfccc3', .05], runway: ['#8d8c90', .07] };
+const GREEN = ['grass', 'park', 'wood'];
+/** Taxiways with a yellow line, then runways over them with their painted markings. All of it lies below the streets and the far picture. */
+export function airstrips(g: Mesher, air: RawStrip[], b: number[]) {
+  const tar = C('#8d8c90'), taxi = C('#aeaba6'), white = C('#fbfaf5'), yellow = C('#dcae3a');
+  for (const [y, w, c] of [[.06, 0, taxi], [.065, 1, yellow]] as const) for (const [k, w10, , f] of air) if (k) for (const l of clipLine(pts(f), b)) if (lineLen(l) >= 1) g.ribbon(l, w || w10 / 10, y, c);
+  for (const [k, w10, , f] of air) { if (k) continue; const w = w10 / 10, whole = pts(f); for (const l of clipLine(whole, b)) { const L = lineLen(l), mark = (s: number, e: number, m: number, off = 0) => g.ribbon(slice(l, s, e), m, .08, white, off); if (L < 1) continue;
+    g.ribbon(l, w, .07, tar); if (L < 300) continue; const n = Math.max(2, Math.floor((w / 2 - 3) / 3.6)); for (const o of [-1, 1]) { mark(0, L, .9, o * (w / 2 - 1)); for (let i = 0; i < n; i++) for (const s of [6, L - 36]) mark(s, s + 30, 1.8, o * (2.7 + i * 3.6)); for (const s of [300, L - 345]) if (L > 1200) mark(s, s + 45, 6, o * 9); }
+    for (let s = 60; s + 90 < L; s += 50) mark(s, s + 30, .9); } }
+}
 export interface Bld { raw: RawB; id: string; ring: P2[]; c: P2; area: number; h: number; kind: number; name: string; heritage: boolean; chunk: Chunk; start: number; len: number; /** the same building in the far view */ far: [number, number]; deco: [THREE.InstancedMesh, number, THREE.Matrix4][]; extra?: THREE.Object3D; gone: boolean }
 export const KIND = ['House or shop', 'Apartments', 'Offices or shops', 'Public building', 'Temple', 'Church', 'Mosque', 'Shed', 'Building site', 'Metro station'];
 const LAND: Record<string, { wall: string; roof: string }> = { 'Vidhana Soudha': { wall: '#f0e2c2', roof: '#e8d9b8' }, 'Vikasa Soudha': { wall: '#efe3c8', roof: '#e6dabd' }, 'Karnataka High Court': { wall: '#dd8a72', roof: '#d07b62' }, 'State Central Library': { wall: '#dd8a72', roof: '#c98470' }, 'UB Tower': { wall: '#bcd6e2', roof: '#d6e2e6' } };
@@ -139,8 +148,10 @@ export class World {
     const b = this.b, w = b[2] - b[0], d = b[3] - b[1], g = new Mesher(), cx = (b[0] + b[2]) / 2, cz = (b[1] + b[3]) / 2;
     const top = C(PAPER); g.poly([[b[0], b[1]], [b[2], b[1]], [b[2], b[3]], [b[0], b[3]]], [], 0, top);
     g.box(cx, -7, cz, w, 6.95, d, 0, C('#efe9da')); g.box(cx, -22, cz, w, 15, d, 0, C('#ddd4c1')); g.box(cx, -30, cz, w + 24, 8, d + 24, 0, C('#8d8880'));
-    for (const [k, o, h] of this.base.areas) { const [col, y] = AREA[k], r = clipRing(pts(o), b); if (r.length < 3) continue; const a = Math.abs(area(r)); if (k !== 'stadium' && k !== 'sand' && k !== 'pitch' && k !== 'water') this.green += a; g.poly(r, h.map(q => clipRing(pts(q), b)).filter(q => q.length > 2), y, C(col)); }
-    this.land = w * d; const m = new THREE.Mesh(g.geo(), this.plain); m.receiveShadow = true; this.scene.add(m);
+    // Flat land is painted in order straight after the paper: a few millimetres between layers is less than depth can tell apart from this far away.
+    const f = new Mesher(); for (const [k, o, h] of [...this.base.areas].sort((p, q) => AREA[p[0]][1] - AREA[q[0]][1])) { const [col, y] = AREA[k], r = clipRing(pts(o), b); if (r.length < 3) continue; const a = Math.abs(area(r)); if (GREEN.includes(k)) this.green += a; f.poly(r, h.map(q => clipRing(pts(q), b)).filter(q => q.length > 2), y, C(col)); }
+    airstrips(f, this.base.air || [], b);
+    this.land = w * d; [g, f].forEach((l, i) => { if (!l.count) return; const m = new THREE.Mesh(l.geo(), i ? inky(new THREE.MeshLambertMaterial({ vertexColors: true, depthTest: false, depthWrite: false })) : this.plain); m.renderOrder = i - 3; m.receiveShadow = true; this.scene.add(m); });
     this.backdrop = new THREE.Mesh(new THREE.PlaneGeometry(150000, 150000).rotateX(-Math.PI / 2), inky(new THREE.MeshBasicMaterial({ color: '#f2c9a4' }), .02)); this.backdrop.position.y = -31; this.scene.add(this.backdrop);
   }
 
