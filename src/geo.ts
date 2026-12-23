@@ -3,7 +3,9 @@ export type P2 = [number, number];
 /** [id, kind, height dm, min dm, heritage, name, outer dm, holes dm] */
 export type RawB = [string, number, number, number, number, string | 0, number[], number[][]];
 /** The part of the map that is always loaded: ground, parks, metro and the list of tiles. Decimetres, x = east, z = south. */
-export interface Base { v: number; origin: number[]; bounds: number[]; /** tile size */ size: number; /** column, row, buildings, bytes, number of its first small street, how many of them */ tiles: [number, number, number, number, number, number][]; areas: [string, number[], number[][], string | 0][]; metro: RawLine[]; stations: RawStation[]; exits: number[]; buildings: number }
+export interface Base { v: number; origin: number[]; bounds: number[]; /** tile size */ size: number; /** column, row, buildings, bytes, number of its first small street, how many of them */ tiles: [number, number, number, number, number, number][]; areas: [string, number[], number[][], string | 0][]; /** name of this map, and its runways and taxiways; maps before the airport one have neither */ map?: string; air?: RawStrip[]; metro: RawLine[]; stations: RawStation[]; exits: number[]; buildings: number }
+/** 0 runway or 1 taxiway, width, name painted on it, points along the middle */
+export type RawStrip = [number, number, string | 0, number[]];
 /** Pieces of track in running order: 1 raised, 0 underground, 2 at ground level. */
 export interface RawLine { name: string; col: string; parts: [number, number[]][] }
 /** x, z, name, Kannada name, raised?, lines that stop here */

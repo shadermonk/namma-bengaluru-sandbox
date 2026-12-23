@@ -48,7 +48,8 @@ export const WANT = {
   exits: (k, t) => k === 'node' && t.railway === 'subway_entrance',
   roads: (k, t) => k === 'way' && !!t.highway,
   land: (k, t) => k === 'node' ? t.natural === 'tree' || t.amenity === 'place_of_worship' : !!(t.leisure || t.natural || t.landuse || t.amenity),
-  buildings: (k, t) => k === 'way' && !!(t.building || t['building:part']) || k === 'relation' && !!t.building,
+  buildings: (k, t) => k === 'way' && !!(t.building || t['building:part']) || k === 'relation' && !!t.building || k !== 'node' && /^(terminal|hangar)$/.test(t.aeroway || ''),
+  aero: (k, t) => k !== 'node' && (/^(aerodrome|runway|taxiway|taxilane|apron|helipad)$/.test(t.aeroway || '') || t.military === 'airfield'),
   places: (k, t) => !!t.name && (k === 'node' && /^(suburb|neighbourhood|quarter|locality|square|village|town|hamlet)$/.test(t.place || '') || !!t.tourism || !!t.historic || /^(government|diplomatic|it|company)$/.test(t.office || '') || /^(place_of_worship|college|university|school|hospital|theatre|cinema|library|police|courthouse|townhall|marketplace|bus_station|arts_centre|post_office|fire_station)$/.test(t.amenity || '') || /^(mall|department_store|supermarket)$/.test(t.shop || '') || t.railway === 'station' && t.station !== 'subway' || t.aeroway === 'aerodrome' || k !== 'node' && !!(t.landuse || t.leisure || t.natural === 'water' || t.natural === 'wood')) };
 /** Every kind at once, in one pass over the file. */
 export function extractAll(file, box) { const all = extract(file, box, (k, t) => Object.values(WANT).some(f => f(k, t))), o = {}; for (const k in WANT) o[k] = all.filter(e => WANT[k](e.type, e.tags)); return o; }
