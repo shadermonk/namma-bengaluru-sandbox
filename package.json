@@ -6,7 +6,7 @@
  "scripts": {
   "dev": "vite",
   "build": "tsc --noEmit && vite build",
-  "area": "scripts/fetch_area.sh",
+  "area": "scripts/fetch_base.sh && scripts/fetch_area.sh",
   "map": "node --max-old-space-size=16000 scripts/build_map.mjs && node scripts/calibrate.ts && node scripts/make_ref.ts",
   "places": "node --max-old-space-size=12000 scripts/build_places.mjs",
   "test": "vitest run",

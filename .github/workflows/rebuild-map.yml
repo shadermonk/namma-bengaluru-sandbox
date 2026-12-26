@@ -18,25 +18,57 @@ jobs:
           path: data/raw
           key: raw-${{ github.run_id }}-${{ github.run_attempt }}
           restore-keys: raw-
-      - name: Find Google's index of height images
-        run: |
-          mkdir -p data/raw/pbf
-          B=https://storage.googleapis.com/storage/v1/b/open-buildings-temporal-data/o
-          curl -sS "$B?prefix=v1/&delimiter=/&maxResults=50" | head -c 3000
-          curl -sS "$B?prefix=v1/manifests/&maxResults=10" | grep '"name"' || true
-          curl -sS "$B?prefix=v1/manifests/3b&maxResults=1000&fields=items(name,size)" | head -c 6000
-      - name: OpenStreetMap, Karnataka
-        run: |
-          F=data/raw/pbf/karnataka.osm.pbf
-          [ -s $F ] || curl -fsSL --retry 4 -o $F https://download.openstreetmap.fr/extracts/asia/india/karnataka-latest.osm.pbf
-          ls -l $F
+      - name: OpenStreetMap for Karnataka, and Google's list of height images
+        run: scripts/fetch_base.sh
       - name: OpenStreetMap, inner city
         run: |
-          for k in roads land buildings places; do [ -s data/raw/core_$k.json ] || echo '{"elements":[]}' > data/raw/core_$k.json; done
-          for try in 1 2 3; do scripts/fetch_area.sh; [ "$(ls data/raw/{roads,land,buildings}_??.json data/raw/{metro,metro_ways,places}.json 2>/dev/null | wc -l)" = 39 ] && break; sleep 60; done
-          ls -l data/raw
+          for try in 1 2 3; do scripts/fetch_area.sh || true; n=$(ls data/raw/{roads,land,buildings}_??.json data/raw/{metro,metro_ways,places}.json 2>/dev/null | wc -l); [ $n = 39 ] && exit 0; sleep 60; done
+          echo "only $n of 39 files"; exit 1
       - uses: actions/cache/save@v6
         if: always()
         with:
           path: data/raw
           key: raw-${{ github.run_id }}-${{ github.run_attempt }}
+  build:
+    needs: fetch
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0 # the builder reads the earlier maps from history
+      - name: More memory
+        run: |
+          sudo fallocate -l 12G /mnt/map-swap || sudo dd if=/dev/zero of=/mnt/map-swap bs=1M count=12288
+          sudo chmod 600 /mnt/map-swap && sudo mkswap /mnt/map-swap && sudo swapon /mnt/map-swap && free -g && df -h . /mnt
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 26
+          cache: npm
+      - uses: actions/cache/restore@v6
+        with:
+          path: data/raw
+          key: raw-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: raw-
+      - run: npm ci
+      - name: Building heights
+        run: '[ -s data/raw/density_wide.json ] || npm run data'
+      - run: npm run map
+      - run: npm run places
+      - uses: actions/cache/save@v6
+        if: always()
+        with:
+          path: data/raw
+          key: raw-${{ github.run_id }}-${{ github.run_attempt }}-built
+      - name: Keep the new map on its own branch
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git switch -C new-map
+          git add -A public/map
+          git commit -m "Rebuild the map with Kempegowda International Airport"
+          git push --force origin new-map
+      - name: Tests on the new map
+        run: npm test
